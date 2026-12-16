@@ -1100,6 +1100,24 @@
             <li>Various other improvements and bug fixes.\n</li>
         </ul>
     </string>
-    <string name="preference_nitida_save_dng">Nitida: keep the RAW burst (debug)</string>
+    <string name="preference_nitida_save_dng">Keep the RAW burst (debug)</string>
     <string name="preference_nitida_save_dng_summary">Saves every frame of each Nitida shot as DNG, plus a processing log, in Android/data/io.github.mrcchz.nitida/files/nitida-dng. About 200 MB per photo.</string>
+    <string name="nitida_hold_still">Hold still</string>
+    <string name="nitida_intro_text">Nitida takes a burst of 8 RAW frames each time you press the shutter and merges them into one cleaner, sharper photo.
+        \n\nHold the phone still for about a second, while \"Hold still\" is shown. The photo is ready a few seconds later, while the shutter spins.
+        \n\nNitida is free software (GPLv3), based on Open Camera.</string>
+    <string name="nitida_project_page">Project page</string>
+    <string name="nitida_ultra_wide_desc">Ultra-wide 0.6x, in the system camera app</string>
+    <string name="preference_nitida_look">Style</string>
+    <string name="preference_nitida_project_summary">Source code, licence and bug reports: github.com/MrcChz/Nitida</string>
+    <string-array name="preference_nitida_look_entries">
+        <item>Natural</item>
+        <item>Standard</item>
+        <item>Vivid</item>
+    </string-array>
+    <string-array name="preference_nitida_look_values" translatable="false">
+        <item>natural</item>
+        <item>standard</item>
+        <item>vivid</item>
+    </string-array>
 </resources>

@@ -1,7 +1,7 @@
 // Desktop tuning tool: run the Nitida pipeline on a burst of DNG files.
 //   nitida-desktop [options] out.ppm frame0.dng frame1.dng ...
 // Options: --c <wienerC> --spatial <s> --shadows <s> --contrast <c> --sat <s>
-//          --sharpen <a> --chroma <c> --ev <captureEv> --max <n frames>
+//          --sharpen <a> --chroma <c> --ev <captureEv> --max <n frames> --look <0.6|1|1.35>
 //          --daykey --daymid --dayhl --dayshadows --daycontrast (luce del giorno, vedi Params)
 #include <algorithm>
 #include <cstdio>
@@ -17,7 +17,7 @@ namespace nitida { extern float kSigmaG, kSigmaRB; }
 int main(int argc, char **argv) {
     nitida::Params p;
     p.verbose = true;
-    float ev = 0, zoom = 1;
+    float ev = 0, zoom = 1, look = 1;
     int maxFrames = 100;
     int i = 1;
     for (; i < argc && strncmp(argv[i], "--", 2) == 0; i += 2) {
@@ -39,6 +39,7 @@ int main(int argc, char **argv) {
         else if (k == "--dayknee") p.dayKnee = v;
         else if (k == "--daycap") p.dayGainCap = v;
         else if (k == "--daymid") p.dayMid = v;
+        else if (k == "--look") look = v;
         else if (k == "--ev") ev = v;
         else if (k == "--max") maxFrames = (int)v;
         else if (k == "--zoom") zoom = v;
@@ -72,6 +73,7 @@ int main(int argc, char **argv) {
     for (auto &d : imgs) frames.push_back({d.pixels.data(), meta.width});
     nitida::Output o;
     bool ok;
+    nitida::applyLook(p, look);
     if (zoom > 1.01f) {
         nitida::ZoomRequest z;
         z.cropW = meta.width / zoom;

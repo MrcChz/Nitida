@@ -38,6 +38,7 @@ public class NitidaProcessor {
     /** Debug: when true, the RAW frames of each burst are also written as DNG to
      *  Android/data/<package>/files/nitida-dng/ (used to tune the pipeline on a PC). */
     public static final String SaveDngPreferenceKey = "preference_nitida_save_dng";
+    public static final String LookPreferenceKey = "preference_nitida_look";
 
     // XYZ (D50) -> linear sRGB (D65), Bradford adapted.
     private static final double[] XYZ_D50_TO_SRGB = {
@@ -127,7 +128,7 @@ public class NitidaProcessor {
         float[] zoom = zoomRequest(ch, res, w, h);
         int outW = zoom != null ? (int)zoom[4] : w, outH = zoom != null ? (int)zoom[5] : h;
         Bitmap out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888);
-        String log = NitidaNative.processBurst(buffers, rowStride, w, h, cfa, meta, ls, lsW, lsH, null, zoom, out);
+        String log = NitidaNative.processBurst(buffers, rowStride, w, h, cfa, meta, ls, lsW, lsH, null, zoom, lookOf(context), out);
         Log.i(TAG, "native: " + log);
         if( !log.startsWith("ok") ) {
             out.recycle();
@@ -158,6 +159,19 @@ public class NitidaProcessor {
     /** The RAW is always the full sensor: the zoom the user chose (zoom ratio and/or crop region)
      *  becomes a crop of the RAW, rendered by multi-frame super-resolution. Null at 1x.
      */
+    /** Strength of the look from Settings/Nitida/Style. */
+    static float lookOf(Context context) {
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
+        switch( prefs.getString(LookPreferenceKey, "standard") ) {
+            case "natural":
+                return 0.6f;
+            case "vivid":
+                return 1.35f;
+            default:
+                return 1.0f;
+        }
+    }
+
     static float[] zoomRequest(CameraCharacteristics ch, CaptureResult res, int w, int h) {
         android.graphics.Rect active = ch.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE);
         if( active == null || active.width() <= 0 )

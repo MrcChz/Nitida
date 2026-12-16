@@ -74,6 +74,17 @@ struct ZoomRequest {
 
 // Full pipeline. frames[0..n) must share meta (same size/settings).
 // Returns false and fills out.log on error.
+// The "Style" setting: one strength for the whole look. 1 = as tuned; below softer (natural), above
+// punchier. Scales the departure from neutral of saturation, contrast, clarity and sharpening.
+inline void applyLook(Params &p, float look) {
+    p.saturation = 1.0f + (p.saturation - 1.0f) * look;
+    p.skinSaturation = 1.0f + (p.skinSaturation - 1.0f) * look;
+    p.contrast *= look;
+    p.dayContrast *= look;
+    p.clarity *= look;
+    p.sharpen *= look;
+}
+
 bool processBurst(const std::vector<Frame> &frames, const RawMeta &meta, const Params &params, Output &out);
 
 // Zoomed variant (superres.cpp): same inputs plus the region to render.

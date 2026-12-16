@@ -64,6 +64,34 @@
 
     <!-- </PreferenceCategory> -->
 
+    <!-- Nitida: its own settings first; everything below is Open Camera's -->
+    <PreferenceCategory
+        android:key="preference_category_nitida"
+        android:title="@string/app_name">
+
+        <ListPreference
+            android:key="preference_nitida_look"
+            android:title="@string/preference_nitida_look"
+            android:summary="%s"
+            android:entries="@array/preference_nitida_look_entries"
+            android:entryValues="@array/preference_nitida_look_values"
+            android:defaultValue="standard"
+            />
+
+        <SwitchPreference
+            android:key="preference_nitida_save_dng"
+            android:title="@string/preference_nitida_save_dng"
+            android:summary="@string/preference_nitida_save_dng_summary"
+            android:defaultValue="false"
+            />
+
+        <Preference
+            android:key="preference_nitida_project"
+            android:title="@string/nitida_project_page"
+            android:summary="@string/preference_nitida_project_summary"
+            />
+    </PreferenceCategory>
+
     <PreferenceCategory
         android:key="preference_category_camera_controls"
         android:title="@string/preference_category_camera_controls">

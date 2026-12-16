@@ -19,10 +19,11 @@ public class NitidaNative {
      * @param params         wienerC, spatialDenoise, shadowsBoost, contrast, saturation, sharpen, chromaDenoise; or null for defaults
      * @param zoom           null for 1x, else cropX, cropY, cropW, cropH (raw px), outW, outH: the crop is
      *                       rendered by multi-frame super-resolution
+     * @param look           strength of the look (Settings/Nitida/Style): 0.6 natural, 1 standard, 1.35 vivid
      * @param out            RGBA_8888 bitmap of the output size (raw size, or outW x outH), in sensor orientation
      * @return "ok ..." with timings, or "error: ..."
      */
     public static native String processBurst(ByteBuffer[] buffers, int rowStrideBytes, int width, int height,
                                              int[] cfa, float[] meta, float[] lensShading, int lsW, int lsH,
-                                             float[] params, float[] zoom, Bitmap out);
+                                             float[] params, float[] zoom, float look, Bitmap out);
 }

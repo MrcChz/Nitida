@@ -1384,8 +1384,11 @@ public class MainUI {
                     switchCameraButton.setVisibility(visibility);
                 if( main_activity.showSwitchMultiCamIcon() ) {
                     // Nitida: on phones whose ultra-wide is reserved to the system camera, the button hands off to it
-                    ((ImageButton)switchMultiCameraButton).setImageResource(main_activity.ultraWideHandOffOnly() ?
+                    boolean hand_off = main_activity.ultraWideHandOffOnly();
+                    ((ImageButton)switchMultiCameraButton).setImageResource(hand_off ?
                             R.drawable.nitida_ultra_wide : R.drawable.baseline_add_a_photo_white_48);
+                    switchMultiCameraButton.setContentDescription(main_activity.getResources().getString(hand_off ?
+                            R.string.nitida_ultra_wide_desc : R.string.switch_multi_camera));
                     switchMultiCameraButton.setVisibility(visibility);
                 }
                 switchVideoButton.setVisibility(visibility);

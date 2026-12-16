@@ -952,6 +952,19 @@
 
     <string name="photo_mode_nitida_full">Nitida (raffica RAW)</string>
     <string name="ultra_wide_handoff_toast">Grandangolo: apro la fotocamera di sistema</string>
-    <string name="preference_nitida_save_dng">Nitida: conserva la raffica RAW (debug)</string>
+    <string name="preference_nitida_save_dng">Conserva la raffica RAW (debug)</string>
     <string name="preference_nitida_save_dng_summary">Salva ogni frame di ogni scatto Nitida come DNG, più un log dell\'elaborazione, in Android/data/io.github.mrcchz.nitida/files/nitida-dng. Circa 200 MB a foto.</string>
+    <string name="nitida_hold_still">Tieni fermo</string>
+    <string name="nitida_intro_text">Nitida scatta una raffica di 8 foto RAW a ogni pressione del pulsante e le fonde in un\'unica foto più pulita e nitida.
+        \n\nTieni fermo il telefono per circa un secondo, finché vedi «Tieni fermo». La foto è pronta pochi secondi dopo, mentre il pulsante gira.
+        \n\nNitida è software libero (GPLv3), basato su Open Camera.</string>
+    <string name="nitida_project_page">Pagina del progetto</string>
+    <string name="nitida_ultra_wide_desc">Grandangolo 0,6x, nell\'app fotocamera di sistema</string>
+    <string name="preference_nitida_look">Stile</string>
+    <string name="preference_nitida_project_summary">Codice sorgente, licenza e segnalazioni: github.com/MrcChz/Nitida</string>
+    <string-array name="preference_nitida_look_entries">
+        <item>Naturale</item>
+        <item>Standard</item>
+        <item>Incisivo</item>
+    </string-array>
 </resources>

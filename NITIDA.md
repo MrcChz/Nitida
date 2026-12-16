@@ -176,6 +176,26 @@ Durante l'elaborazione il pulsante di scatto è grigio con un arco bianco che gi
 (`take_photo_shutter_busy.xml`, stato `activated`, `MainActivity.updateNitidaBusy()`): un secondo tocco
 viene ignorato (una raffica alla volta, i RAW restano aperti finché non è fusa) e adesso si vede perché.
 
+## Interfaccia (16 dic 2026, pomeriggio)
+
+- **Tieni fermo**: durante la raffica (~1 s) il mirino mostra «Tieni fermo» grande al centro con una barra dei
+  frame catturati (`DrawPreview`, ramo Nitida prima di quello «Acquisizione»). A raffica finita una vibrazione
+  breve (`HapticFeedbackConstants.CONFIRM`), poi il pulsante grigio con l'arco che gira finché la foto è pronta.
+- **Mirino pulito di default**: ora, spazio libero, ISO/tempo spenti (`DrawPreview`, e i `defaultValue` degli
+  XML); niente badge «RAW» in modalità Nitida (il RAW è interno, si salva un JPEG); blocco esposizione nascosto.
+  Restano compensazione dell'esposizione, menu (con il flash) e impostazioni. Tutto riattivabile.
+- **Primo avvio**: testo Nitida (raffica, tieni fermo, pulsante che gira, GPLv3 su Open Camera) e pulsante
+  «Pagina del progetto» → `https://github.com/MrcChz/Nitida` al posto dell'aiuto online di Open Camera
+  (`nitida_intro_text`; il vecchio `intro_text` resta nelle traduzioni ma non è più usato).
+- **Pulsante 0,6x**: icona «0.6×» con il segno «apre altrove» (`tools/icon/make_ultrawide.py`) e descrizione
+  per l'accessibilità: non sembra più uno zoom di Nitida.
+- **Impostazioni**: sezione «Nitida» in cima. **Stile** Naturale / Standard / Incisivo (`preference_nitida_look`,
+  forza 0,6 / 1 / 1,35 passata al nativo, `nitida::applyLook()`: scala saturazione, contrasto, clarity,
+  nitidezza; `--look` nello strumento da PC), la raffica RAW di debug (spostata qui dalle impostazioni foto), la
+  pagina del progetto. Niente interruttore per la protezione luci: è automatica e spegnerla peggiora solo.
+  Verificato sul telefono: testo di avvio, «Tieni fermo», mirino, sezione impostazioni. Gli stili sono provati
+  sul PC (finestra, volto); che la scelta arrivi al nativo nell'app non è ancora verificato con uno scatto.
+
 ## Build e prova
 
 ```sh

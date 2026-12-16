@@ -14,7 +14,7 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_net_sourceforge_opencamera_NitidaNative_processBurst(JNIEnv *env, jclass, jobjectArray buffers, jint rowStrideBytes,
                                                           jint width, jint height, jintArray jcfa, jfloatArray jmeta,
                                                           jfloatArray jls, jint lsW, jint lsH, jfloatArray jparams,
-                                                          jfloatArray jzoom, jobject bitmap) {
+                                                          jfloatArray jzoom, jfloat look, jobject bitmap) {
     std::string err;
     nitida::RawMeta m;
     m.width = width;
@@ -60,6 +60,7 @@ Java_net_sourceforge_opencamera_NitidaNative_processBurst(JNIEnv *env, jclass, j
         if (env->GetArrayLength(jparams) >= 8) p.clarity = v[7];
         env->ReleaseFloatArrayElements(jparams, v, JNI_ABORT);
     }
+    nitida::applyLook(p, look);
 
     const int n = env->GetArrayLength(buffers);
     std::vector<nitida::Frame> frames;

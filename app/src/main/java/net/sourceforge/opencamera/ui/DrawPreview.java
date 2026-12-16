@@ -672,7 +672,7 @@ public class DrawPreview {
         if( MyDebug.LOG )
             Log.d(TAG, "photoMode: " + photoMode);
 
-        show_time_pref = sharedPreferences.getBoolean(PreferenceKeys.ShowTimePreferenceKey, true);
+        show_time_pref = sharedPreferences.getBoolean(PreferenceKeys.ShowTimePreferenceKey, false); // Nitida: clean viewfinder by default
         // reset in case user changes the preference:
         dateFormatTimeInstance = DateFormat.getTimeInstance();
         current_time_string = null;
@@ -681,8 +681,8 @@ public class DrawPreview {
 
         show_camera_id_pref = main_activity.isMultiCam() && sharedPreferences.getBoolean(PreferenceKeys.ShowCameraIDPreferenceKey, true);
         //show_camera_id_pref = true; // test
-        show_free_memory_pref = sharedPreferences.getBoolean(PreferenceKeys.ShowFreeMemoryPreferenceKey, true);
-        show_iso_pref = sharedPreferences.getBoolean(PreferenceKeys.ShowISOPreferenceKey, true);
+        show_free_memory_pref = sharedPreferences.getBoolean(PreferenceKeys.ShowFreeMemoryPreferenceKey, false); // Nitida
+        show_iso_pref = sharedPreferences.getBoolean(PreferenceKeys.ShowISOPreferenceKey, false); // Nitida
         show_video_max_amp_pref = sharedPreferences.getBoolean(PreferenceKeys.ShowVideoMaxAmpPreferenceKey, false);
         show_zoom_pref = sharedPreferences.getBoolean(PreferenceKeys.ShowZoomPreferenceKey, true);
         show_battery_pref = sharedPreferences.getBoolean(PreferenceKeys.ShowBatteryPreferenceKey, true);
@@ -705,7 +705,9 @@ public class DrawPreview {
         immersive_mode_everything_pref = immersive_mode.equals("immersive_mode_everything");
 
         has_stamp_pref = applicationInterface.getStampPref().equals("preference_stamp_yes");
-        is_raw_pref = applicationInterface.getRawPref() != ApplicationInterface.RawPref.RAWPREF_JPEG_ONLY;
+        // Nitida reads RAW internally but saves a JPEG: no "RAW" badge in that mode
+        is_raw_pref = applicationInterface.getRawPref() != ApplicationInterface.RawPref.RAWPREF_JPEG_ONLY &&
+                applicationInterface.getPhotoMode() != MyApplicationInterface.PhotoMode.Nitida;
         is_raw_only_pref = applicationInterface.isRawOnly();
         is_face_detection_pref = applicationInterface.getFaceDetectionPref();
         is_audio_enabled_pref = applicationInterface.getRecordAudioPref();
@@ -2165,6 +2167,25 @@ public class DrawPreview {
                         canvas.drawLine(amp_x+peak_frac*amp_width, text_base_y - pixels_offset_y, amp_x+peak_frac*amp_width, text_base_y - pixels_offset_y+amp_height, p);
                         p.setColor(Color.WHITE);
                     }
+                }
+            }
+            else if( taking_picture && !is_preview_paused && applicationInterface.getPhotoMode() == MyApplicationInterface.PhotoMode.Nitida ) {
+                // Nitida: the burst lasts about a second and any movement costs sharpness, so say so plainly,
+                // large and in the middle, with the frames captured so far as a thin bar.
+                p.setTextSize(22 * scale_font + 0.5f);
+                p.setTextAlign(Paint.Align.CENTER);
+                int cx = canvas.getWidth() / 2, cy = canvas.getHeight() / 2;
+                applicationInterface.drawTextWithBackground(canvas, p, getContext().getResources().getString(R.string.nitida_hold_still), Color.WHITE, Color.BLACK, cx, cy);
+                int n_burst_total = camera_controller.isCapturingBurst() ? camera_controller.getBurstTotal() : 0;
+                if( n_burst_total > 0 ) {
+                    float frac = Math.min(1.0f, (camera_controller.getNBurstTaken() + 1) / (float)n_burst_total);
+                    int bar_w = (int) (120 * scale_dp + 0.5f), bar_h = (int) (3 * scale_dp + 0.5f);
+                    int bar_y = cy + (int) (16 * scale_dp + 0.5f);
+                    p.setStyle(Paint.Style.FILL);
+                    p.setColor(Color.argb(96, 255, 255, 255));
+                    canvas.drawRect(cx - bar_w / 2.0f, bar_y, cx + bar_w / 2.0f, bar_y + bar_h, p);
+                    p.setColor(Color.WHITE);
+                    canvas.drawRect(cx - bar_w / 2.0f, bar_y, cx - bar_w / 2.0f + frac * bar_w, bar_y + bar_h, p);
                 }
             }
             else if( taking_picture && capture_started && !is_preview_paused ) {

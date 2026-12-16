@@ -93,6 +93,7 @@ import android.view.MotionEvent;
 import android.view.OrientationEventListener;
 import android.view.Surface;
 import android.view.TextureView;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
@@ -545,14 +546,14 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
             if( !is_test ) {
                 AlertDialog.Builder alertDialog = new AlertDialog.Builder(this);
                 alertDialog.setTitle(R.string.app_name);
-                alertDialog.setMessage(R.string.intro_text);
+                alertDialog.setMessage(R.string.nitida_intro_text);
                 alertDialog.setPositiveButton(android.R.string.ok, null);
-                alertDialog.setNegativeButton(R.string.preference_online_help, new DialogInterface.OnClickListener() {
+                alertDialog.setNegativeButton(R.string.nitida_project_page, new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
                         if( MyDebug.LOG )
-                            Log.d(TAG, "online help");
-                        launchOnlineHelp();
+                            Log.d(TAG, "project page");
+                        launchNitidaProjectPage();
                     }
                 });
                 alertDialog.show();
@@ -1098,6 +1099,20 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
         SharedPreferences.Editor editor = sharedPreferences.edit();
         editor.putBoolean(PreferenceKeys.FirstTimePreferenceKey, true);
         editor.apply();
+    }
+
+    public static final String NITIDA_PROJECT_URL = "https://github.com/MrcChz/Nitida";
+
+    /** Opens Nitida's source repository (README, licence, issues).
+     */
+    void launchNitidaProjectPage() {
+        Intent browserIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(NITIDA_PROJECT_URL));
+        try {
+            startActivity(browserIntent);
+        }
+        catch(ActivityNotFoundException e) {
+            MyDebug.logStackTrace(TAG, "no browser for the project page", e);
+        }
     }
 
     private static String getOnlineHelpUrl(String append) {
@@ -4448,6 +4463,9 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
                 applicationInterface.getImageSaver().getNImagesToSave() > 0;
         takePhotoButton.setActivated(busy);
         if( busy && nitida_busy_animator == null ) {
+            // the burst has been captured: a short tick says the phone can be moved again
+            takePhotoButton.performHapticFeedback(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ?
+                    HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.VIRTUAL_KEY);
             // relative to the current rotation, which MainUI sets for the device orientation
             nitida_busy_rotation = takePhotoButton.getRotation();
             nitida_busy_animator = ObjectAnimator.ofFloat(takePhotoButton, "rotation", nitida_busy_rotation, nitida_busy_rotation + 360.0f);

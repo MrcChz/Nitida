@@ -340,6 +340,18 @@ public class MyPreferenceFragment extends PreferenceFragment implements OnShared
         }*/
 
         {
+            final Preference pref = findPreference("preference_nitida_project");
+            pref.setOnPreferenceClickListener(new OnPreferenceClickListener() {
+                @Override
+                public boolean onPreferenceClick(Preference arg0) {
+                    MainActivity main_activity = (MainActivity)MyPreferenceFragment.this.getActivity();
+                    main_activity.launchNitidaProjectPage();
+                    return false;
+                }
+            });
+        }
+
+        {
             final Preference pref = findPreference("preference_online_help");
             pref.setOnPreferenceClickListener(new OnPreferenceClickListener() {
                 @Override
