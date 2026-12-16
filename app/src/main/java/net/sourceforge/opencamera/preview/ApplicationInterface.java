@@ -172,6 +172,8 @@ public interface ApplicationInterface {
     boolean isCameraBurstPref(); // whether to shoot the camera in burst mode (n.b., not the same as the "auto-repeat" mode)
     int getBurstNImages(); // only relevant if isCameraBurstPref() returns true; see CameraController doc for setBurstNImages().
     boolean getBurstForNoiseReduction(); // only relevant if isCameraBurstPref() returns true; see CameraController doc for setBurstForNoiseReduction().
+    int getNitidaBurstImages(); // > 0 when in Nitida mode (RAW burst merged natively); see CameraController.setBurstNitida()
+    float getNitidaEv(); // exposure compensation for Nitida bursts, in EV
     enum NRModePref {
         NRMODE_NORMAL,
         NRMODE_LOW_LIGHT

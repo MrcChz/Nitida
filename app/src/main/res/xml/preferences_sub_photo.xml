@@ -55,6 +55,13 @@
         android:defaultValue="preference_raw_no"
         />
 
+    <SwitchPreference
+        android:key="preference_nitida_save_dng"
+        android:title="@string/preference_nitida_save_dng"
+        android:summary="@string/preference_nitida_save_dng_summary"
+        android:defaultValue="false"
+        />
+
     <!--  if we move this to another PreferenceGroup, we should update code to remove this Preference -->
     <SwitchPreference
         android:key="preference_raw_expo_bracketing"

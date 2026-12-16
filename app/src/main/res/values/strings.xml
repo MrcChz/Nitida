@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <string name="app_name">Open Camera</string> <!-- shouldn't be translated, unless deemed appropriate e.g. alternative alphabets -->
+    <string name="app_name">Nitida</string> <!-- shouldn't be translated, unless deemed appropriate e.g. alternative alphabets -->
     <string name="action_settings">Settings</string>
     <string name="action_popup">Popup settings</string>
     <string name="intro_ok">OK (This message won\'t show again)</string>
@@ -289,6 +289,9 @@
     <string name="photo_mode_expo_bracketing_full">Exposure Bracketing</string>
     <string name="photo_mode_fast_burst" translatable="false">[]]]</string> <!-- keep short, as this shows in the popup menu; shouldn't be translated -->
     <string name="photo_mode_fast_burst_full">Fast Burst</string>
+    <string name="photo_mode_nitida">Nitida</string>
+    <string name="ultra_wide_handoff_toast">Ultra-wide: opening the system camera</string>
+    <string name="photo_mode_nitida_full">Nitida (RAW burst)</string>
     <string name="photo_mode_noise_reduction">NR</string> <!-- keep short, as this shows in the popup menu; probably shouldn't be translated? -->
     <string name="photo_mode_noise_reduction_full">Noise Reduction</string>
     <string name="preference_category_stamp">Photo Stamp</string>
@@ -889,7 +892,7 @@
         When enabled, use the on-screen microphone button to start/stop listening.
         \n%s</string>
 
-    <string name="intro_text">Touch to focus, and press the circular blue shutter button to take photos.
+    <string name="intro_text">Touch to focus, and press the round shutter button to take photos.
         \n\nTo save to SD cards, see Settings/More camera controls/\"Storage Access Framework\".
         For more help, click \"Online help\" from Settings.
     </string>
@@ -1097,4 +1100,6 @@
             <li>Various other improvements and bug fixes.\n</li>
         </ul>
     </string>
+    <string name="preference_nitida_save_dng">Nitida: keep the RAW burst (debug)</string>
+    <string name="preference_nitida_save_dng_summary">Saves every frame of each Nitida shot as DNG, plus a processing log, in Android/data/io.github.mrcchz.nitida/files/nitida-dng. About 200 MB per photo.</string>
 </resources>

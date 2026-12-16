@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <string name="app_name">Open Camera</string>
+    <string name="app_name">Nitida</string>
     <string name="action_settings">Impostazioni</string>
     <string name="action_popup">Impostazioni Popup</string>
     <string name="intro_ok">OK (Non mostrare più)</string>
@@ -878,7 +878,7 @@
         Quando è abilitato, usa il pulsante del microfono sullo schermo per avviare/interrompere l\'ascolto.
         \n%s</string>
 
-    <string name="intro_text">Tocca per mettere a fuoco e premi il pulsante blu della fotocamera per scattare foto.
+    <string name="intro_text">Tocca per mettere a fuoco e premi il pulsante rotondo di scatto per scattare foto.
         \n\nPer salvare su schede SD su Android 5+, vedi Impostazioni/Altri controlli fotocamera/\"Storage Access Framework\".
         Per ulteriore aiuto, clicca su \"Aiuto online\" da Impostazioni.
     </string>
@@ -950,4 +950,8 @@
     <string name="preference_audio_control_none">Nessuno</string>
     <string name="preference_audio_control_noise">Rumore forte</string>
 
+    <string name="photo_mode_nitida_full">Nitida (raffica RAW)</string>
+    <string name="ultra_wide_handoff_toast">Grandangolo: apro la fotocamera di sistema</string>
+    <string name="preference_nitida_save_dng">Nitida: conserva la raffica RAW (debug)</string>
+    <string name="preference_nitida_save_dng_summary">Salva ogni frame di ogni scatto Nitida come DNG, più un log dell\'elaborazione, in Android/data/io.github.mrcchz.nitida/files/nitida-dng. Circa 200 MB a foto.</string>
 </resources>

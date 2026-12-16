@@ -720,6 +720,8 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
      *  PreferenceKeys.MultiCamButtonPreferenceKey is enabled.
      */
     public boolean showSwitchMultiCamIcon() {
+        if( ultraWideHandOffOnly() )
+            return true;
         if( preview.hasPhysicalCameras() ) {
             SharedPreferences sharedPreferences = PreferenceManager.getDefaultSharedPreferences(this);
             if( sharedPreferences.getBoolean(PreferenceKeys.MultiCamButtonPreferenceKey, true) )
@@ -2336,9 +2338,33 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
      *  Update: from v1.53 onwards with support for exposing physical lens, we always call this with
      *  a regular click on the switch multi cam icon.
      */
+    /** Package of the OEM camera that can use the ultra-wide (Nitida cannot: SYSTEM_CAMERA). */
+    private static final String ULTRA_WIDE_HANDOFF_PACKAGE = "com.nothing.camera";
+
+    /** True when the multi-camera button should hand off to the OEM camera for the ultra-wide:
+     *  back camera in use, no other back camera visible to us, OEM camera installed. */
+    public boolean ultraWideHandOffOnly() {
+        if( preview.getCameraController() == null || preview.isVideo() )
+            return false;
+        if( preview.getCameraControllerManager().getFacing(getActualCameraId()) != CameraController.Facing.FACING_BACK )
+            return false;
+        if( preview.hasPhysicalCameras() || (isMultiCamEnabled() && multiCamHandler.hasMultiCameras(CameraController.Facing.FACING_BACK)) )
+            return false;
+        return getPackageManager().getLaunchIntentForPackage(ULTRA_WIDE_HANDOFF_PACKAGE) != null;
+    }
+
     public void clickedSwitchMultiCamera(View view) {
         if( MyDebug.LOG )
             Log.d(TAG, "clickedSwitchMultiCamera");
+
+        if( ultraWideHandOffOnly() ) {
+            Intent intent = getPackageManager().getLaunchIntentForPackage(ULTRA_WIDE_HANDOFF_PACKAGE);
+            if( intent != null ) {
+                preview.showToast(null, R.string.ultra_wide_handoff_toast, true);
+                startActivity(intent);
+            }
+            return;
+        }
 
         if( preview.isOpeningCamera() ) {
             // otherwise we can get ANR with Camera2 due to trying to call Camera2 methods on UI thread, whilst
@@ -5756,6 +5782,11 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
         return( preview.usingCamera2API() && large_heap_memory >= 512 && preview.supportsBurst() );
     }
 
+    /** Nitida: RAW burst merged natively. Needs Camera2, RAW and burst capture. */
+    public boolean supportsNitida() {
+        return preview.usingCamera2API() && preview.supportsRaw() && preview.supportsBurst() && preview.supportsExposureTime() && supportsBurstRaw();
+    }
+
     public boolean supportsNoiseReduction() {
         // we require Android 7 to limit to more modern devices (for performance reasons)
         return( Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && preview.usingCamera2API() && large_heap_memory >= 512 && preview.supportsBurst() && preview.supportsExposureTime() );
@@ -5904,6 +5935,9 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
             }
             case NoiseReduction:
                 photo_mode_string = getResources().getString(R.string.photo_mode_noise_reduction_full);
+                break;
+            case Nitida:
+                photo_mode_string = getResources().getString(R.string.photo_mode_nitida_full);
                 break;
             case Panorama:
                 photo_mode_string = getResources().getString(R.string.photo_mode_panorama_full);
@@ -6075,7 +6109,7 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
             String photo_mode_string = getPhotoModeString(photo_mode, false);
             if( photo_mode_string != null ) {
                 toast_string += (toast_string.isEmpty() ? "" : "\n") + getResources().getString(R.string.photo_mode) + ": " + photo_mode_string;
-                if( photo_mode != MyApplicationInterface.PhotoMode.DRO && photo_mode != MyApplicationInterface.PhotoMode.HDR && photo_mode != MyApplicationInterface.PhotoMode.NoiseReduction )
+                if( photo_mode != MyApplicationInterface.PhotoMode.DRO && photo_mode != MyApplicationInterface.PhotoMode.HDR && photo_mode != MyApplicationInterface.PhotoMode.NoiseReduction && photo_mode != MyApplicationInterface.PhotoMode.Nitida )
                     simple = false;
             }
 

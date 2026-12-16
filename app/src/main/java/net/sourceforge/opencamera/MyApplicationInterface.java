@@ -77,6 +77,7 @@ public class MyApplicationInterface extends BasicApplicationInterface {
         FocusBracketing, // take multiple focus bracketed images, without combining to a single image
         FastBurst,
         NoiseReduction,
+        Nitida, // RAW burst aligned and merged natively (HDR+-style), see NitidaProcessor
         Panorama,
         // camera vendor extensions:
         X_Auto,
@@ -96,6 +97,8 @@ public class MyApplicationInterface extends BasicApplicationInterface {
     private final static float panorama_pics_per_screen = 3.33333f;
     private int n_capture_images = 0; // how many calls to onPictureTaken() since the last call to onCaptureStarted()
     private int n_capture_images_raw = 0; // how many calls to onRawPictureTaken() since the last call to onCaptureStarted()
+    public static final int NITIDA_N_IMAGES = 8;
+    private final List<RawImage> nitida_pending_raws = new ArrayList<>(); // RAW frames of the current Nitida burst
     private int n_panorama_pics = 0;
     public final static int max_panorama_pics_c = 10; // if we increase this, review against memory requirements under MainActivity.supportsPanorama()
     private boolean panorama_pic_accepted; // whether the last panorama picture was accepted, or else needs to be retaken
@@ -1437,6 +1440,14 @@ public class MyApplicationInterface extends BasicApplicationInterface {
                 return false;
             }
         }
+        if( photo_mode == PhotoMode.Nitida ) {
+            // the RAW frames stay open until merged: one burst at a time
+            if( n_images_to_save > 0 ) {
+                if( MyDebug.LOG )
+                    Log.d(TAG, "canTakeNewPhoto: no, nitida still processing");
+                return false;
+            }
+        }
         if( photo_mode == PhotoMode.NoiseReduction ) {
             // allow a max of 2 photos in memory when at max of 8 images
             if( n_images_to_save >= 2*photo_cost ) {
@@ -1568,7 +1579,7 @@ public class MyApplicationInterface extends BasicApplicationInterface {
     @Override
     public boolean isCameraBurstPref() {
         PhotoMode photo_mode = getPhotoMode();
-        return photo_mode == PhotoMode.FastBurst || photo_mode == PhotoMode.NoiseReduction;
+        return photo_mode == PhotoMode.FastBurst || photo_mode == PhotoMode.NoiseReduction || photo_mode == PhotoMode.Nitida;
     }
 
     @Override
@@ -1592,7 +1603,23 @@ public class MyApplicationInterface extends BasicApplicationInterface {
     @Override
     public boolean getBurstForNoiseReduction() {
         PhotoMode photo_mode = getPhotoMode();
-        return photo_mode == PhotoMode.NoiseReduction;
+        return photo_mode == PhotoMode.NoiseReduction || photo_mode == PhotoMode.Nitida;
+    }
+
+    @Override
+    public int getNitidaBurstImages() {
+        return getPhotoMode() == PhotoMode.Nitida ? NITIDA_N_IMAGES : 0;
+    }
+
+    @Override
+    public float getNitidaEv() {
+        String value = sharedPreferences.getString(PreferenceKeys.NitidaEvPreferenceKey, "0");
+        try {
+            return Float.parseFloat(value);
+        }
+        catch(NumberFormatException e) {
+            return 0.0f;
+        }
     }
 
     public void setNRMode(String nr_mode) {
@@ -1736,7 +1763,8 @@ public class MyApplicationInterface extends BasicApplicationInterface {
      *  the CameraController is set up, and we don't always re-setup the camera when switching between photo and video modes.
      */
     public PhotoMode getPhotoMode() {
-        String photo_mode_pref = sharedPreferences.getString(PreferenceKeys.PhotoModePreferenceKey, "preference_photo_mode_std");
+        // Nitida is the default where the camera supports it (falls through to Standard otherwise).
+        String photo_mode_pref = sharedPreferences.getString(PreferenceKeys.PhotoModePreferenceKey, "preference_photo_mode_nitida");
 		/*if( MyDebug.LOG )
 			Log.d(TAG, "photo_mode_pref: " + photo_mode_pref);*/
         boolean dro = photo_mode_pref.equals("preference_photo_mode_dro");
@@ -1754,6 +1782,9 @@ public class MyApplicationInterface extends BasicApplicationInterface {
         boolean fast_burst = photo_mode_pref.equals("preference_photo_mode_fast_burst");
         if( fast_burst && main_activity.supportsFastBurst() )
             return PhotoMode.FastBurst;
+        boolean nitida = photo_mode_pref.equals("preference_photo_mode_nitida");
+        if( nitida && main_activity.supportsNitida() )
+            return PhotoMode.Nitida;
         boolean noise_reduction = photo_mode_pref.equals("preference_photo_mode_noise_reduction");
         if( noise_reduction && main_activity.supportsNoiseReduction() )
             return PhotoMode.NoiseReduction;
@@ -1788,7 +1819,7 @@ public class MyApplicationInterface extends BasicApplicationInterface {
             }
             else {
                 PhotoMode photo_mode = getPhotoMode();
-                if( photo_mode == PhotoMode.NoiseReduction || photo_mode == PhotoMode.HDR || photo_mode == PhotoMode.Panorama )
+                if( photo_mode == PhotoMode.NoiseReduction || photo_mode == PhotoMode.Nitida || photo_mode == PhotoMode.HDR || photo_mode == PhotoMode.Panorama )
                     return false; // not supported for these photo modes
                 // n.b., JPEG R won't be supported by x- extension modes either, although this is automatically handled by Preview
                 return true;
@@ -1818,7 +1849,7 @@ public class MyApplicationInterface extends BasicApplicationInterface {
         if( main_activity.getPreview().isVideo() )
             return false; // video snapshot mode
         //return photo_mode == PhotoMode.Standard || photo_mode == PhotoMode.DRO;
-        if( photo_mode == PhotoMode.Standard || photo_mode == PhotoMode.DRO ) {
+        if( photo_mode == PhotoMode.Standard || photo_mode == PhotoMode.DRO || photo_mode == PhotoMode.Nitida ) {
             return true;
         }
         else if( photo_mode == PhotoMode.ExpoBracketing ) {
@@ -1848,6 +1879,9 @@ public class MyApplicationInterface extends BasicApplicationInterface {
     @Override
     public RawPref getRawPref() {
         PhotoMode photo_mode = getPhotoMode();
+        if( photo_mode == PhotoMode.Nitida && isRawAllowed(photo_mode) ) {
+            return RawPref.RAWPREF_JPEG_DNG; // Nitida always works from RAW
+        }
         if( isRawAllowed(photo_mode) ) {
             switch( sharedPreferences.getString(PreferenceKeys.RawPreferenceKey, "preference_raw_no") ) {
                 case "preference_raw_yes":
@@ -1869,6 +1903,8 @@ public class MyApplicationInterface extends BasicApplicationInterface {
      *  without causing an infinite loop!
      */
     boolean isRawOnly(PhotoMode photo_mode) {
+        if( photo_mode == PhotoMode.Nitida )
+            return false; // the merged result is saved as JPEG
         if( isRawAllowed(photo_mode) ) {
             //noinspection SwitchStatementWithTooFewBranches
             switch( sharedPreferences.getString(PreferenceKeys.RawPreferenceKey, "preference_raw_no") ) {
@@ -1881,6 +1917,8 @@ public class MyApplicationInterface extends BasicApplicationInterface {
 
     @Override
     public int getMaxRawImages() {
+        if( getPhotoMode() == PhotoMode.Nitida )
+            return Math.max(imageSaver.getMaxDNG(), NITIDA_N_IMAGES + 2);
         return imageSaver.getMaxDNG();
     }
 
@@ -2884,6 +2922,7 @@ public class MyApplicationInterface extends BasicApplicationInterface {
             Log.d(TAG, "onCaptureStarted");
         n_capture_images = 0;
         n_capture_images_raw = 0;
+        closeNitidaPendingRaws();
         drawPreview.onCaptureStarted();
 
         if( getPhotoMode() == PhotoMode.X_Night ) {
@@ -2910,6 +2949,23 @@ public class MyApplicationInterface extends BasicApplicationInterface {
             boolean image_capture_intent = isImageCaptureIntent();
             boolean do_in_background = saveInBackground(image_capture_intent);
             imageSaver.finishImageBatch(do_in_background);
+        }
+        else if( photo_mode == PhotoMode.Nitida ) {
+            ImageSaver.Request request = imageSaver.getImageBatchRequest();
+            if( request != null ) {
+                synchronized( nitida_pending_raws ) {
+                    request.nitida_raws = new ArrayList<>(nitida_pending_raws);
+                    nitida_pending_raws.clear();
+                }
+                if( MyDebug.LOG )
+                    Log.d(TAG, "nitida batch: " + request.jpeg_images.size() + " jpeg, " + request.nitida_raws.size() + " raw");
+                boolean image_capture_intent = isImageCaptureIntent();
+                boolean do_in_background = saveInBackground(image_capture_intent);
+                imageSaver.finishImageBatch(do_in_background);
+            }
+            else {
+                closeNitidaPendingRaws();
+            }
         }
         else if( photo_mode == MyApplicationInterface.PhotoMode.Panorama && gyroSensor.isRecording() ) {
             if( panorama_pic_accepted ) {
@@ -3538,7 +3594,7 @@ public class MyApplicationInterface extends BasicApplicationInterface {
             panorama_pic_accepted = false;
             success = true; // still treat as success
         }
-        else if( photo_mode == PhotoMode.NoiseReduction || photo_mode == PhotoMode.Panorama ) {
+        else if( photo_mode == PhotoMode.NoiseReduction || photo_mode == PhotoMode.Nitida || photo_mode == PhotoMode.Panorama ) {
             boolean first_image;
             if( photo_mode == PhotoMode.Panorama ) {
                 panorama_pic_accepted = true;
@@ -3572,7 +3628,8 @@ public class MyApplicationInterface extends BasicApplicationInterface {
                 }
 
                 imageSaver.startImageBatch(true,
-                        photo_mode == PhotoMode.NoiseReduction ? ImageSaver.Request.ProcessType.AVERAGE : ImageSaver.Request.ProcessType.PANORAMA,
+                        photo_mode == PhotoMode.NoiseReduction ? ImageSaver.Request.ProcessType.AVERAGE :
+                                photo_mode == PhotoMode.Nitida ? ImageSaver.Request.ProcessType.NITIDA : ImageSaver.Request.ProcessType.PANORAMA,
                         preshot_bitmaps,
                         save_base,
                         image_capture_intent, image_capture_intent_uri,
@@ -3607,7 +3664,10 @@ public class MyApplicationInterface extends BasicApplicationInterface {
                 this.gyroSensor.getRotationMatrix(gyro_rotation_matrix);
             }
 
-            imageSaver.addImageBatch(images.get(0), gyro_rotation_matrix);
+            if( photo_mode != PhotoMode.Nitida || first_image ) {
+                // Nitida only needs the first JPEG (EXIF, orientation, fallback)
+                imageSaver.addImageBatch(images.get(0), gyro_rotation_matrix);
+            }
             success = true;
         }
         else {
@@ -3754,6 +3814,13 @@ public class MyApplicationInterface extends BasicApplicationInterface {
             // (RAW not supported anyway for video snapshot mode, but have this code just to be safe)
             photo_mode = PhotoMode.Standard;
         }
+        if( photo_mode == PhotoMode.Nitida ) {
+            // held until the burst completes, then merged with the batch (see onPictureCompleted())
+            synchronized( nitida_pending_raws ) {
+                nitida_pending_raws.add(raw_image);
+            }
+            return true;
+        }
         boolean force_suffix = forceSuffix(photo_mode);
         // N.B., n_capture_images_raw will be 1 for first image, not 0, so subtract 1 so we start off from _0.
         // (It wouldn't be a huge problem if we did start from _1, but it would be inconsistent with the naming
@@ -3783,6 +3850,15 @@ public class MyApplicationInterface extends BasicApplicationInterface {
         if( MyDebug.LOG )
             Log.d(TAG, "onRawBurstPictureTaken complete");
         return success;
+    }
+
+    private void closeNitidaPendingRaws() {
+        synchronized( nitida_pending_raws ) {
+            for(RawImage raw : nitida_pending_raws) {
+                raw.close();
+            }
+            nitida_pending_raws.clear();
+        }
     }
 
     void addLastImage(File file, boolean share) {

@@ -50,6 +50,7 @@ public class ImageSaver extends Thread {
 
     static final String hdr_suffix = "_HDR";
     static final String nr_suffix = "_NR";
+    static final String nitida_suffix = "_NITIDA";
     static final String pano_suffix = "_PANO";
 
     private final MainActivity main_activity;
@@ -102,7 +103,8 @@ public class ImageSaver extends Thread {
             HDR, // also covers DRO, if only 1 image in the request
             AVERAGE,
             PANORAMA,
-            X_NIGHT
+            X_NIGHT,
+            NITIDA // RAW burst merged natively; jpeg_images are only used for EXIF/orientation
         }
         final ProcessType process_type; // for type==JPEG
         final boolean force_suffix; // affects filename suffixes for saving jpeg_images: if true, filenames will always be appended with a suffix like _0, even if there's only 1 image in jpeg_images
@@ -122,6 +124,7 @@ public class ImageSaver extends Thread {
         final List<byte []> jpeg_images;
         final List<Bitmap> preshot_bitmaps; // if non-null, bitmaps for preshots; bitmaps will be recycled once processed
         final RawImage raw_image; // for raw
+        List<RawImage> nitida_raws; // for process_type NITIDA: the RAW burst (closed once processed)
         final boolean image_capture_intent;
         final Uri image_capture_intent_uri;
         final boolean using_camera2;
@@ -1309,7 +1312,42 @@ public class ImageSaver extends Thread {
         }
 
         boolean success;
-        if( request.process_type == Request.ProcessType.AVERAGE ) {
+        if( request.process_type == Request.ProcessType.NITIDA ) {
+            main_activity.savingImage(true);
+            Bitmap nitida_bitmap = null;
+            List<RawImage> raws = request.nitida_raws;
+            try {
+                if( raws != null && !raws.isEmpty() ) {
+                    // Exposure the burst was actually taken at (user EV + highlight protection).
+                    CameraController controller = main_activity.getPreview().getCameraController();
+                    float ev = controller != null ? controller.getNitidaCaptureEv() : main_activity.getApplicationInterface().getNitidaEv();
+                    nitida_bitmap = NitidaProcessor.process(main_activity, raws, request.jpeg_images.get(0), ev);
+                }
+                else {
+                    Log.e(TAG, "nitida request without raw frames");
+                }
+            }
+            catch(Throwable e) {
+                // never lose the shot: fall back to the camera's own JPEG below
+                Log.e(TAG, "nitida processing failed", e);
+            }
+            finally {
+                if( raws != null ) {
+                    for(RawImage raw : raws)
+                        raw.close();
+                    request.nitida_raws = null;
+                }
+            }
+            System.gc();
+            main_activity.savingImage(false);
+            if( nitida_bitmap != null ) {
+                success = saveSingleImageNow(request, request.jpeg_images.get(0), nitida_bitmap, nitida_suffix, true, true, true, false);
+            }
+            else {
+                success = saveSingleImageNow(request, request.jpeg_images.get(0), null, "", true, true, true, false);
+            }
+        }
+        else if( request.process_type == Request.ProcessType.AVERAGE ) {
             if( MyDebug.LOG )
                 Log.d(TAG, "average");
 

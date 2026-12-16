@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nitida: cerchio scuro, anello sottile, simbolo bianco -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#CC161616" android:strokeColor="#F2F2F2" android:strokeWidth="1.5"
+        android:pathData="M24,0.75a23.25,23.25 0,1 1,0 46.5a23.25,23.25 0,1 1,0 -46.5z"/>
+    <group android:translateX="12" android:translateY="12">
+        <path android:fillColor="#F2F2F2" android:pathData="M17,10.5V7c0,-0.55 -0.45,-1 -1,-1H4c-0.55,0 -1,0.45 -1,1v10c0,0.55 0.45,1 1,1h12c0.55,0 1,-0.45 1,-1v-3.5l4,4v-11l-4,4z"/>
+    </group>
+</vector>

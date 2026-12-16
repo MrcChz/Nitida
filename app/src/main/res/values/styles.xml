@@ -12,6 +12,14 @@
         -->
         <item name="android:imageButtonStyle">@style/image_button</item>
         <item name="android:navigationBarColor">@android:color/black</item>
+        <!-- Nitida: nero + un solo accento rosso, come l'icona (impostazioni, interruttori, dialoghi) -->
+        <item name="colorAccent">@color/nitida_red</item>
+        <item name="android:colorAccent">@color/nitida_red</item>
+        <item name="colorControlActivated">@color/nitida_red</item>
+        <item name="colorPrimary">#0D0D0D</item>
+        <item name="colorPrimaryDark">#000000</item>
+        <item name="android:colorBackground">#0D0D0D</item>
+        <item name="android:colorBackgroundFloating">#1A1A1A</item>
     </style>
 
     <!-- Application theme. -->

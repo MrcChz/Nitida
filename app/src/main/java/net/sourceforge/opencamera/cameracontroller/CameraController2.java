@@ -238,6 +238,9 @@ public class CameraController2 extends CameraController {
     // for BURSTTYPE_NORMAL:
     private boolean burst_for_noise_reduction; // chooses number of burst images and other settings for Open Camera's noise reduction (NR) photo mode
     private boolean noise_reduction_low_light; // if burst_for_noise_reduction==true, whether to optimise for low light scenes
+    private int nitida_n_images; // Nitida mode: frames per burst (0 = off)
+    private float nitida_ev; // Nitida mode: exposure compensation for the burst, in EV
+    private volatile float nitida_capture_ev; // Nitida mode: EV of the last burst relative to auto exposure (user + highlight protection)
     private int burst_requested_n_images; // if burst_for_noise_reduction==false, this gives the number of images for the burst
     //for BURSTTYPE_CONTINUOUS:
     private boolean continuous_burst_in_progress; // whether we're currently taking a continuous burst
@@ -255,6 +258,7 @@ public class CameraController2 extends CameraController {
     private int max_raw_images;
     private android.util.Size raw_size;
     private ImageReader imageReaderRaw;
+    private RawReaderRef imageReaderRawRef; // Nitida: defers closing imageReaderRaw while its RawImages are in use
     private OnImageAvailableListener onImageAvailableListener;
     private OnRawImageAvailableListener onRawImageAvailableListener;
     private PictureCallback picture_cb;
@@ -960,10 +964,10 @@ public class CameraController2 extends CameraController {
                     // This isn't required, but can give an appearance of better performance to the user, as the thumbnail
                     // animation for a photo having been taken comes from the JPEG.
                     // We don't do this for burst mode, as it would get too complicated trying to enforce an ordering...
-                    pending_raw_image = new RawImage(dngCreator, image);
+                    pending_raw_image = new RawImage(dngCreator, image, characteristics, capture_result, imageReaderRawRef);
                 }
                 else if( burst_single_request ) {
-                    pending_burst_images_raw.add(new RawImage(dngCreator, image));
+                    pending_burst_images_raw.add(new RawImage(dngCreator, image, characteristics, capture_result, imageReaderRawRef));
                     if( MyDebug.LOG ) {
                         Log.d(TAG, "pending_burst_images_raw size is now: " + pending_burst_images_raw.size());
                     }
@@ -975,6 +979,8 @@ public class CameraController2 extends CameraController {
                         }
                         // take a copy, so that we can clear pending_burst_images_raw
                         single_burst_complete_images = new ArrayList<>(pending_burst_images_raw);
+                        // Nitida: hand-over done, drop them now so clearPending() can never close images the app owns
+                        pending_burst_images_raw.clear();
                         // continued below after lock...
                     }
                     else {
@@ -997,7 +1003,7 @@ public class CameraController2 extends CameraController {
                     picture_cb.onRawBurstPictureTaken(single_burst_complete_images);
                 }
                 else if( !burst_single_request ) {
-                    picture_cb.onRawPictureTaken(new RawImage(dngCreator, image));
+                    picture_cb.onRawPictureTaken(new RawImage(dngCreator, image, characteristics, capture_result, imageReaderRawRef));
                 }
 
                 synchronized( background_camera_lock ) {
@@ -1589,8 +1595,11 @@ public class CameraController2 extends CameraController {
             onImageAvailableListener = null;
         }
         if( imageReaderRaw != null ) {
-            imageReaderRaw.close();
+            // Nitida: not imageReaderRaw.close(), which would free RawImages still being processed
+            imageReaderRaw.setOnImageAvailableListener(null, null);
+            imageReaderRawRef.requestClose();
             imageReaderRaw = null;
+            imageReaderRawRef = null;
             onRawImageAvailableListener = null;
         }
     }
@@ -4029,6 +4038,20 @@ public class CameraController2 extends CameraController {
     }
 
     @Override
+    public void setBurstNitida(int n_images, float ev) {
+        if( MyDebug.LOG )
+            Log.d(TAG, "setBurstNitida: " + n_images + " ev " + ev);
+        this.nitida_n_images = n_images;
+        this.nitida_ev = ev;
+        this.nitida_capture_ev = ev;
+    }
+
+    @Override
+    public float getNitidaCaptureEv() {
+        return nitida_capture_ev;
+    }
+
+    @Override
     public boolean isContinuousBurstInProgress() {
         return continuous_burst_in_progress;
     }
@@ -4104,6 +4127,7 @@ public class CameraController2 extends CameraController {
             // unlike the JPEG imageReader, we can't read the data and close the image straight away, so we need to allow a larger
             // value for maxImages
             imageReaderRaw = ImageReader.newInstance(raw_size.getWidth(), raw_size.getHeight(), ImageFormat.RAW_SENSOR, max_raw_images);
+            imageReaderRawRef = new RawReaderRef(imageReaderRaw);
             if( MyDebug.LOG ) {
                 Log.d(TAG, "created new imageReaderRaw: " + imageReaderRaw);
                 Log.d(TAG, "imageReaderRaw surface: " + imageReaderRaw.getSurface().toString());
@@ -4117,7 +4141,12 @@ public class CameraController2 extends CameraController {
         if( MyDebug.LOG )
             Log.d(TAG, "clearPending");
         pending_burst_images.clear();
+        // Nitida: close dropped RAW images (the RAW reader now waits for its open RawImages before closing)
+        for(RawImage raw : pending_burst_images_raw)
+            raw.close();
         pending_burst_images_raw.clear();
+        if( pending_raw_image != null )
+            pending_raw_image.close();
         pending_raw_image = null;
         if( onImageAvailableListener != null ) {
             onImageAvailableListener.skip_next_image = false;
@@ -7119,6 +7148,59 @@ public class CameraController2 extends CameraController {
                     }
                     if( MyDebug.LOG )
                         Log.d(TAG, "n_burst is now " + n_burst);
+                }
+                else if( burst_for_noise_reduction && nitida_n_images > 0 ) {
+                    n_burst = nitida_n_images;
+                    n_burst_taken = 0;
+                    if( raw_todo ) {
+                        // the merge needs the lens shading gains of the RAW frames
+                        stillBuilder.set(CaptureRequest.STATISTICS_LENS_SHADING_MAP_MODE, CaptureRequest.STATISTICS_LENS_SHADING_MAP_MODE_ON);
+                    }
+                    if( !camera_settings.has_iso && capture_result_has_iso && capture_result_has_exposure_time ) {
+                        Range<Integer> iso_range0 = characteristics.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE);
+                        int min_iso0 = iso_range0 != null ? iso_range0.getLower() : 100;
+                        // Highlight protection: in good light under-expose (up to -1 EV at base ISO, fading out by
+                        // 4x base ISO). The merge removes the extra noise, the tone mapping restores the brightness
+                        // and the highlights that auto exposure would clip survive. Not in low light: it costs noise.
+                        float protect_ev = 0.0f;
+                        if( capture_result_iso <= 4 * min_iso0 ) {
+                            float t = (float)Math.log(capture_result_iso / (double)min_iso0) / (float)Math.log(2.0); // 0..2
+                            protect_ev = -1.0f * Math.max(0.0f, Math.min(1.0f, 1.0f - t / 2.0f));
+                        }
+                        float total_ev = nitida_ev + protect_ev;
+                        long exposure_time = (long)(capture_result_exposure_time * Math.pow(2.0, total_ev));
+                        int iso = capture_result_iso;
+                        boolean manual = total_ev != 0.0f;
+                        nitida_capture_ev = total_ev;
+                        // Night: trade ISO for longer frames (fewer read-noise hits per photon).
+                        // Up to 4x longer, capped at 1/8 s, which OIS holds handheld.
+                        final long night_threshold = 1000000000L/40;
+                        final long max_frame = 1000000000L/8;
+                        Range<Integer> iso_range = characteristics.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE);
+                        Range<Long> exp_range = characteristics.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE);
+                        int min_iso = iso_range != null ? iso_range.getLower() : 100;
+                        if( exposure_time >= night_threshold && iso > 2 * min_iso ) {
+                            long longer = Math.min(exposure_time * 4, max_frame);
+                            if( exp_range != null )
+                                longer = Math.min(longer, exp_range.getUpper());
+                            if( longer > exposure_time ) {
+                                int new_iso = (int)Math.max(min_iso, Math.round(iso * (double)exposure_time / longer));
+                                exposure_time = longer;
+                                iso = new_iso;
+                                manual = true;
+                            }
+                        }
+                        if( manual ) {
+                            // Same fixed exposure for every frame, so the merge sees consistent brightness.
+                            stillBuilder.set(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_OFF);
+                            stillBuilder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, exposure_time);
+                            stillBuilder.set(CaptureRequest.SENSOR_SENSITIVITY, iso);
+                            stillBuilder.set(CaptureRequest.SENSOR_FRAME_DURATION, Math.max(exposure_time, 1000000000L/30));
+                            Log.i(TAG, "nitida manual exposure " + exposure_time + " ns, iso " + iso + " (preview " + capture_result_exposure_time + " ns, iso " + capture_result_iso + "), ev " + total_ev + " (protect " + protect_ev + ")");
+                        }
+                    }
+                    if( MyDebug.LOG )
+                        Log.d(TAG, "nitida n_burst: " + n_burst);
                 }
                 else if( burst_for_noise_reduction ) {
                     if( MyDebug.LOG )

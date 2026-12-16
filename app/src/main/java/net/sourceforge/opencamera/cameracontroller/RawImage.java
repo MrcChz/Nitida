@@ -1,5 +1,7 @@
 package net.sourceforge.opencamera.cameracontroller;
 
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CaptureResult;
 import android.hardware.camera2.DngCreator;
 import android.media.Image;
 import android.util.Log;
@@ -16,10 +18,37 @@ public class RawImage {
 
     private final DngCreator dngCreator;
     private final Image image;
+    // Kept for Nitida burst processing (the DngCreator doesn't expose them).
+    private final CameraCharacteristics characteristics;
+    private final CaptureResult captureResult;
 
-    public RawImage(DngCreator dngCreator, Image image) {
+    private final RawReaderRef readerRef; // may be null
+    private boolean closed;
+
+    public RawImage(DngCreator dngCreator, Image image, CameraCharacteristics characteristics, CaptureResult captureResult) {
+        this(dngCreator, image, characteristics, captureResult, null);
+    }
+
+    RawImage(DngCreator dngCreator, Image image, CameraCharacteristics characteristics, CaptureResult captureResult, RawReaderRef readerRef) {
+        this.readerRef = readerRef;
+        if( readerRef != null )
+            readerRef.acquire();
         this.dngCreator = dngCreator;
         this.image = image;
+        this.characteristics = characteristics;
+        this.captureResult = captureResult;
+    }
+
+    public Image getImage() {
+        return image;
+    }
+
+    public CameraCharacteristics getCharacteristics() {
+        return characteristics;
+    }
+
+    public CaptureResult getCaptureResult() {
+        return captureResult;
     }
 
     /** Writes the dng file to the supplied output.
@@ -50,7 +79,12 @@ public class RawImage {
     public void close() {
         if( MyDebug.LOG )
             Log.d(TAG, "close");
+        if( closed )
+            return;
+        closed = true;
         image.close();
         dngCreator.close();
+        if( readerRef != null )
+            readerRef.release(); // after image.close(): the reader may close now
     }
 }

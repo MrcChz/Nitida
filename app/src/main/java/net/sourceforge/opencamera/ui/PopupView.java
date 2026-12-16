@@ -194,6 +194,10 @@ public class PopupView extends LinearLayout {
             final List<MyApplicationInterface.PhotoMode> photo_mode_values = new ArrayList<>();
             photo_modes.add( getResources().getString(use_expanded_menu ? R.string.photo_mode_standard_full : R.string.photo_mode_standard) );
             photo_mode_values.add( MyApplicationInterface.PhotoMode.Standard );
+            if( main_activity.supportsNitida() ) {
+                photo_modes.add(getResources().getString(R.string.photo_mode_nitida));
+                photo_mode_values.add(MyApplicationInterface.PhotoMode.Nitida);
+            }
             if( main_activity.supportsNoiseReduction() ) {
                 photo_modes.add(getResources().getString(use_expanded_menu ? R.string.photo_mode_noise_reduction_full : R.string.photo_mode_noise_reduction));
                 photo_mode_values.add(MyApplicationInterface.PhotoMode.NoiseReduction);
@@ -1193,6 +1197,9 @@ public class PopupView extends LinearLayout {
                     break;
                 case NoiseReduction:
                     editor.putString(PreferenceKeys.PhotoModePreferenceKey, "preference_photo_mode_noise_reduction");
+                    break;
+                case Nitida:
+                    editor.putString(PreferenceKeys.PhotoModePreferenceKey, "preference_photo_mode_nitida");
                     break;
                 case Panorama:
                     editor.putString(PreferenceKeys.PhotoModePreferenceKey, "preference_photo_mode_panorama");

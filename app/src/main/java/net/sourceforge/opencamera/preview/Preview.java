@@ -2422,6 +2422,7 @@ public class Preview implements SurfaceHolder.Callback, TextureView.SurfaceTextu
                     ApplicationInterface.NRModePref nr_mode = applicationInterface.getNRModePref();
                     camera_controller.setBurstType(CameraController.BurstType.BURSTTYPE_NORMAL);
                     camera_controller.setBurstForNoiseReduction(true, nr_mode==ApplicationInterface.NRModePref.NRMODE_LOW_LIGHT);
+                    camera_controller.setBurstNitida(applicationInterface.getNitidaBurstImages(), applicationInterface.getNitidaEv());
                 }
                 else {
                     camera_controller.setBurstType(CameraController.BurstType.BURSTTYPE_NONE);
@@ -2430,6 +2431,7 @@ public class Preview implements SurfaceHolder.Callback, TextureView.SurfaceTextu
             else {
                 camera_controller.setBurstType(CameraController.BurstType.BURSTTYPE_NORMAL);
                 camera_controller.setBurstForNoiseReduction(false, false);
+                camera_controller.setBurstNitida(0, 0.0f);
                 camera_controller.setBurstNImages(applicationInterface.getBurstNImages());
             }
         }

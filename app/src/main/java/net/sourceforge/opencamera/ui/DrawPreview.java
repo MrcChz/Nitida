@@ -59,6 +59,9 @@ import android.widget.RelativeLayout;
 import androidx.appcompat.content.res.AppCompatResources;
 
 public class DrawPreview {
+    private static final int NITIDA_RED = Color.rgb(215, 25, 33); // Nitida: unico accento, come l'icona
+    private static final int NITIDA_GREY = Color.rgb(158, 158, 158);
+
     private static final String TAG = "DrawPreview";
 
     private final MainActivity main_activity;
@@ -1244,7 +1247,7 @@ public class DrawPreview {
                         }
                         p.setStyle(Paint.Style.STROKE);
                         p.setStrokeWidth(stroke_width);
-                        p.setColor(Color.rgb(255, 235, 59)); // Yellow 500
+                        p.setColor(Color.WHITE); // Nitida (era Yellow 500)
                         canvas.drawRect(left, top, right, bottom, p);
                         p.setStyle(Paint.Style.FILL); // reset
                         p.setAlpha(255); // reset
@@ -1435,14 +1438,14 @@ public class DrawPreview {
             }
 
             if( !iso_exposure_string.isEmpty() ) {
-                int text_color = Color.rgb(255, 235, 59); // Yellow 500
+                int text_color = Color.WHITE; // Nitida: bianco (era Yellow 500)
                 if( is_scanning ) {
                     // we only change the color if ae scanning is at least a certain time, otherwise we get a lot of flickering of the color
                     if( ae_started_scanning_ms == -1 ) {
                         ae_started_scanning_ms = time_ms;
                     }
                     else if( time_ms - ae_started_scanning_ms > 500 ) {
-                        text_color = Color.rgb(244, 67, 54); // Red 500
+                        text_color = NITIDA_GREY; // Nitida: esposizione in regolazione (era Red 500)
                     }
                 }
                 else {
@@ -1489,8 +1492,8 @@ public class DrawPreview {
                     int indicator_x = location_x2 + icon_size - (int)(location_radius*1.5);
                     int indicator_y = location_y + (int)(location_radius*1.5);
                     p.setColor(locationInfo.LocationWasCached() ? Color.rgb(127, 127, 127) :
-                            location.getAccuracy() < 25.01f ? Color.rgb(37, 155, 36) :
-                                    Color.rgb(255, 235, 59)); // Green 500 or Yellow 500
+                            location.getAccuracy() < 25.01f ? Color.WHITE :
+                                    NITIDA_GREY); // Nitida (era Green 500 / Yellow 500)
                     canvas.drawCircle(indicator_x, indicator_y, location_radius, p);
                 }
                 else {
@@ -1593,7 +1596,7 @@ public class DrawPreview {
                                                                     null;
                 if( bitmap != null ) {
                     if( photoMode == MyApplicationInterface.PhotoMode.NoiseReduction && applicationInterface.getNRModePref() == ApplicationInterface.NRModePref.NRMODE_LOW_LIGHT ) {
-                        p.setColorFilter(new PorterDuffColorFilter(Color.rgb(255, 235, 59), PorterDuff.Mode.SRC_IN)); // Yellow 500
+                        p.setColorFilter(new PorterDuffColorFilter(NITIDA_RED, PorterDuff.Mode.SRC_IN)); // Nitida (era Yellow 500)
                     }
                     canvas.drawBitmap(bitmap, null, icon_dest, p);
                     p.setColorFilter(null);
@@ -2086,7 +2089,7 @@ public class DrawPreview {
                     else {
                         time_s = getTimeStringFromSeconds(remaining_time);
                     }
-                    applicationInterface.drawTextWithBackground(canvas, p, time_s, Color.rgb(244, 67, 54), Color.BLACK, canvas.getWidth() / 2, canvas.getHeight() / 2); // Red 500
+                    applicationInterface.drawTextWithBackground(canvas, p, time_s, NITIDA_RED, Color.BLACK, canvas.getWidth() / 2, canvas.getHeight() / 2); // Red 500
                 }
             }
             else if( preview.isVideoRecording() && !is_preview_paused ) {
@@ -2097,7 +2100,7 @@ public class DrawPreview {
                 p.setTextSize(14 * scale_font + 0.5f); // convert sp to pixels
                 p.setTextAlign(Paint.Align.CENTER);
                 int pixels_offset_y = 2*text_y; // avoid overwriting the zoom
-                int color = Color.rgb(244, 67, 54); // Red 500
+                int color = NITIDA_RED; // Red 500
                 if( main_activity.isScreenLocked() ) {
                     // writing in reverse order, bottom to top
                     applicationInterface.drawTextWithBackground(canvas, p, getContext().getResources().getString(R.string.screen_lock_message_2), color, Color.BLACK, canvas.getWidth() / 2, text_base_y - pixels_offset_y);
@@ -2156,7 +2159,7 @@ public class DrawPreview {
                         float peak_frac = video_max_amp_peak/32767.0f;
                         peak_frac = Math.max(peak_frac, 0.0f);
                         peak_frac = Math.min(peak_frac, 1.0f);
-                        p.setColor(Color.YELLOW);
+                        p.setColor(NITIDA_RED); // Nitida (era giallo)
                         p.setStyle(Paint.Style.STROKE);
                         p.setStrokeWidth(stroke_width);
                         canvas.drawLine(amp_x+peak_frac*amp_width, text_base_y - pixels_offset_y, amp_x+peak_frac*amp_width, text_base_y - pixels_offset_y+amp_height, p);
@@ -2189,7 +2192,7 @@ public class DrawPreview {
                             p.setTextSize(14 * scale_font + 0.5f); // convert sp to pixels
                             p.setTextAlign(Paint.Align.CENTER);
                             int pixels_offset_y = 2*text_y; // avoid overwriting the zoom
-                            int color = Color.rgb(244, 67, 54); // Red 500
+                            int color = NITIDA_RED; // Red 500
                             applicationInterface.drawTextWithBackground(canvas, p, getContext().getResources().getString(R.string.capturing), color, Color.BLACK, canvas.getWidth() / 2, text_base_y - pixels_offset_y);
                         }
                     }
@@ -2398,7 +2401,7 @@ public class DrawPreview {
                 draw_battery = ((( time_ms / 1000 )) % 2) == 0;
             }
             if( draw_battery ) {
-                p.setColor(battery_frac > 0.15f ? Color.rgb(37, 155, 36) : Color.rgb(244, 67, 54)); // Green 500 or Red 500
+                p.setColor(battery_frac > 0.15f ? Color.WHITE : NITIDA_RED); // Nitida (era Green 500 / Red 500)
                 p.setStyle(Paint.Style.FILL);
                 canvas.drawRect(battery_x, battery_y+(1.0f-battery_frac)*(battery_height-2), battery_x+battery_width, battery_y+battery_height, p);
                 if( battery_frac < 1.0f ) {
@@ -2839,11 +2842,11 @@ public class DrawPreview {
             int size = (int)radius;
 
             if( preview.isFocusRecentSuccess() )
-                p.setColor(Color.rgb(20, 231, 21)); // Green A400
+                p.setColor(Color.WHITE); // Nitida (era Green A400)
             else if( preview.isFocusRecentFailure() )
-                p.setColor(Color.rgb(244, 67, 54)); // Red 500
+                p.setColor(NITIDA_RED);
             else
-                p.setColor(Color.WHITE);
+                p.setColor(NITIDA_GREY); // Nitida: in messa a fuoco = grigio, a fuoco = bianco
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(stroke_width);
             int pos_x;
@@ -3129,7 +3132,7 @@ public class DrawPreview {
 
         CameraController.Face [] faces_detected = preview.getFacesDetected();
         if( faces_detected != null ) {
-            p.setColor(Color.rgb(255, 235, 59)); // Yellow 500
+            p.setColor(Color.WHITE); // Nitida (era Yellow 500)
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(stroke_width);
             for(CameraController.Face face : faces_detected) {
@@ -3181,7 +3184,7 @@ public class DrawPreview {
                         float distance_y = angle_scale_y * (float) Math.tan(angle_y); // angle_scale is already in pixels rather than dps
                         p.setColor(Color.WHITE);
                         drawGyroSpot(canvas, 0.0f, 0.0f, -1.0f, 0.0f, 48, true); // draw spot for the centre of the screen, to help the user orient the device
-                        p.setColor(Color.BLUE);
+                        p.setColor(NITIDA_RED); // Nitida (era blu)
                         float dir_x = -transformed_gyro_direction_up[1];
                         float dir_y = -transformed_gyro_direction_up[0];
                         drawGyroSpot(canvas, distance_x, distance_y, dir_x, dir_y, 45, false);

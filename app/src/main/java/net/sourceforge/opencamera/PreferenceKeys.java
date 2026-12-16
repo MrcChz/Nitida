@@ -37,7 +37,7 @@ public class PreferenceKeys {
      */
     public static final String MagneticAccuracyPreferenceKey = "done_magnetic_accuracy";
 
-    public static final String CameraAPIPreferenceDefault = "preference_camera_api_old";
+    public static final String CameraAPIPreferenceDefault = "preference_camera_api_camera2";
     public static final String CameraAPIPreferenceKey = "preference_camera_api";
 
     private static String getCameraIDKey(int cameraId, String cameraIdSPhysical) {
@@ -136,6 +136,8 @@ public class PreferenceKeys {
     public static final String HDRContrastEnhancementPreferenceKey = "preference_hdr_contrast_enhancement";
 
     public static final String NRSaveExpoPreferenceKey = "preference_nr_save";
+
+    public static final String NitidaEvPreferenceKey = "preference_nitida_ev";
 
     public static final String FastBurstNImagesPreferenceKey = "preference_fast_burst_n_images";
 

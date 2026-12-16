@@ -354,6 +354,16 @@ public abstract class BasicApplicationInterface implements ApplicationInterface 
     }
 
     @Override
+    public int getNitidaBurstImages() {
+        return 0;
+    }
+
+    @Override
+    public float getNitidaEv() {
+        return 0.0f;
+    }
+
+    @Override
     public NRModePref getNRModePref() {
         return NRModePref.NRMODE_NORMAL;
     }

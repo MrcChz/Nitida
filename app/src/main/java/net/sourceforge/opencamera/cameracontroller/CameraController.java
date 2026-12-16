@@ -495,6 +495,18 @@ public abstract class CameraController {
      *  will be set for noise reduction mode (and setBurstNImages() is ignored).
      */
     public abstract void setBurstForNoiseReduction(boolean burst_for_noise_reduction, boolean noise_reduction_low_light);
+    /** Nitida mode: when n_images > 0 (and burst_for_noise_reduction is set), a burst takes exactly
+     *  n_images frames, with the lens shading map attached to the RAW results. If ev != 0 the burst
+     *  uses fixed manual exposure derived from the last preview result, scaled by 2^ev.
+     */
+    public void setBurstNitida(int n_images, float ev) {
+        // not supported by default
+    }
+
+    /** Nitida mode: exposure (EV, relative to auto exposure) the last burst was captured at. */
+    public float getNitidaCaptureEv() {
+        return 0.0f;
+    }
     public abstract boolean isContinuousBurstInProgress();
     public abstract void stopContinuousBurst();
     public abstract void stopFocusBracketingBurst();

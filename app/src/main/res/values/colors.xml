@@ -3,8 +3,11 @@
     <color name="seekbar_background">#40000000</color>
     <color name="icons_background">#20000000</color> <!-- when used as background color for imagebutton, the rgb color seems to be ignored for Android 6 onwards, but still relevant for older versions -->
     <color name="icons_background_tint">#ff000000</color>
-    <color name="shutter_icon">#2F9CF2</color>
-    <color name="shutter_icon_pressed">#40C4FF</color>
-    <color name="shutter_icon_video_recording">#F44336</color>
+    <color name="shutter_icon">#F2F2F2</color> <!-- Nitida: bianco, l'accento e' solo il rosso -->
+    <color name="shutter_icon_pressed">#D71921</color>
+    <color name="shutter_icon_video_recording">#D71921</color>
+    <color name="nitida_red">#D71921</color>
+    <color name="nitida_red_dark">#9E1219</color>
+    <color name="nitida_surface">#CC161616</color>
     <color name="scrollview">#999999</color>
 </resources>

@@ -1382,8 +1382,12 @@ public class MainUI {
                 settingsButton.setVisibility(visibility_video); // still allow settings when recording video - arguably we shouldn't, but looks wierd given that the other default icons aren't hidden when recording video
                 if( main_activity.getPreview().getCameraControllerManager().getNumberOfCameras() > 1 )
                     switchCameraButton.setVisibility(visibility);
-                if( main_activity.showSwitchMultiCamIcon() )
+                if( main_activity.showSwitchMultiCamIcon() ) {
+                    // Nitida: on phones whose ultra-wide is reserved to the system camera, the button hands off to it
+                    ((ImageButton)switchMultiCameraButton).setImageResource(main_activity.ultraWideHandOffOnly() ?
+                            R.drawable.nitida_ultra_wide : R.drawable.baseline_add_a_photo_white_48);
                     switchMultiCameraButton.setVisibility(visibility);
+                }
                 switchVideoButton.setVisibility(visibility);
                 if( main_activity.supportsExposureButton() )
                     exposureButton.setVisibility(visibility_video); // still allow exposure when recording video

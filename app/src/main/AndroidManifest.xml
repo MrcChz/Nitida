@@ -149,6 +149,7 @@
     </application>
     <!-- needed for targetting Android 11 - see https://developer.android.com/about/versions/11/behavior-changes-11 -->
     <queries>
+        <package android:name="com.nothing.camera" />
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>

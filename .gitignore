@@ -24,3 +24,12 @@ testdata/
 
 local.properties
 uninstall.bat
+
+# Nitida: dati di taratura (raffiche DNG, ~200 MB a scena)
+tools/taratura/*/
+
+# Nitida: build nativa e binari degli strumenti desktop
+app/.cxx/
+tools/desktop/nitida-desktop
+tools/desktop/nitida-distfit
+tools/desktop/nitida-synth
