@@ -57,6 +57,7 @@ import android.preference.PreferenceFragment;
 import android.preference.PreferenceManager;
 import android.provider.MediaStore;
 import android.animation.ArgbEvaluator;
+import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.app.ActivityManager;
@@ -98,6 +99,7 @@ import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.animation.AccelerateDecelerateInterpolator;
+import android.view.animation.LinearInterpolator;
 import android.widget.ImageButton;
 import android.widget.SeekBar;
 import android.widget.SeekBar.OnSeekBarChangeListener;
@@ -4410,6 +4412,7 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
         if( MyDebug.LOG )
             Log.d(TAG, "imageQueueChanged");
         applicationInterface.getDrawPreview().setImageQueueFull( !applicationInterface.canTakeNewPhoto() );
+        updateNitidaBusy();
 
         if( preview.isPreviewPaused() && applicationInterface.getImageSaver().getNRealImagesToSave() == 0 ) {
             // if the preview is paused, then once images are saved we can show the share/trash buttons
@@ -4428,6 +4431,36 @@ public class MainActivity extends AppCompatActivity implements PreferenceFragmen
             // call again to update the text of remaining images
             createImageSavingNotification();
         }*/
+    }
+
+    private ObjectAnimator nitida_busy_animator;
+    private float nitida_busy_rotation;
+
+    /** Nitida: while a burst is being merged the shutter shows a grey disc with a spinning arc
+     *  (take_photo_shutter_busy, selected by the activated state), so a tap that would be ignored
+     *  is not a surprise.
+     */
+    private void updateNitidaBusy() {
+        View takePhotoButton = findViewById(R.id.take_photo);
+        if( takePhotoButton == null )
+            return;
+        boolean busy = applicationInterface.getPhotoMode() == MyApplicationInterface.PhotoMode.Nitida &&
+                applicationInterface.getImageSaver().getNImagesToSave() > 0;
+        takePhotoButton.setActivated(busy);
+        if( busy && nitida_busy_animator == null ) {
+            // relative to the current rotation, which MainUI sets for the device orientation
+            nitida_busy_rotation = takePhotoButton.getRotation();
+            nitida_busy_animator = ObjectAnimator.ofFloat(takePhotoButton, "rotation", nitida_busy_rotation, nitida_busy_rotation + 360.0f);
+            nitida_busy_animator.setDuration(900);
+            nitida_busy_animator.setRepeatCount(ValueAnimator.INFINITE);
+            nitida_busy_animator.setInterpolator(new LinearInterpolator());
+            nitida_busy_animator.start();
+        }
+        else if( !busy && nitida_busy_animator != null ) {
+            nitida_busy_animator.cancel();
+            nitida_busy_animator = null;
+            takePhotoButton.setRotation(nitida_busy_rotation);
+        }
     }
 
     /** Creates a notification to indicate still saving images (or updates an existing one).
