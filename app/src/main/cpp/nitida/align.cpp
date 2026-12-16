@@ -2,7 +2,9 @@
 // (superres.cpp): gray pyramid, coarse-to-fine tile search, per-burst noise calibration.
 #include "align.h"
 
+#include <algorithm>
 #include <cmath>
+#include <vector>
 
 #include "parallel.h"
 
@@ -58,7 +60,7 @@ Pyramid buildPyramid(ImgF gray) {
     return p;
 }
 
-float tileDistance(const ImgF &ref, const ImgF &alt, int x0, int y0, int ts, int dx, int dy, bool l1) {
+float tileDistance(const ImgF &ref, const ImgF &alt, int x0, int y0, int ts, int dx, int dy, bool l1, float bound) {
     float acc = 0;
     bool inside = x0 >= 0 && y0 >= 0 && x0 + ts <= ref.w && y0 + ts <= ref.h && x0 + dx >= 0 &&
                   y0 + dy >= 0 && x0 + dx + ts <= alt.w && y0 + dy + ts <= alt.h;
@@ -73,6 +75,8 @@ float tileDistance(const ImgF &ref, const ImgF &alt, int x0, int y0, int ts, int
                     float t = a[i] - b[i];
                     acc += t * t;
                 }
+            // The sum only grows: once it reaches the bound this offset cannot win.
+            if (acc >= bound) return acc;
         }
     } else {
         for (int j = 0; j < ts; ++j)
@@ -91,6 +95,11 @@ Grid alignLevel(const ImgF &ref, const ImgF &alt, int st, int radius, bool l1, c
     g.ny = (ref.h + st - 1) / st + 1;
     g.d.resize((size_t)g.nx * g.ny);
     const int ts = 2 * st;
+    std::vector<Disp> order;
+    for (int dy = -radius; dy <= radius; ++dy)
+        for (int dx = -radius; dx <= radius; ++dx) order.push_back({dx, dy});
+    std::stable_sort(order.begin(), order.end(),
+                     [](const Disp &a, const Disp &b) { return a.x * a.x + a.y * a.y < b.x * b.x + b.y * b.y; });
     parallelFor(0, g.ny, [&](int ty) {
         for (int tx = 0; tx < g.nx; ++tx) {
             Disp guess;
@@ -106,17 +115,20 @@ Grid alignLevel(const ImgF &ref, const ImgF &alt, int st, int radius, bool l1, c
             int x0 = tx * st - st, y0 = ty * st - st;
             float best = 1e30f;
             Disp bd = guess;
-            for (int dy = -radius; dy <= radius; ++dy)
-                for (int dx = -radius; dx <= radius; ++dx) {
-                    float dist = tileDistance(ref, alt, x0, y0, ts, guess.x + dx, guess.y + dy, l1);
-                    // Slight bias towards small corrections keeps flat areas stable.
-                    dist *= 1.0f + 0.002f * (dx * dx + dy * dy);
-                    if (dist < best) {
-                        best = dist;
-                        bd.x = guess.x + dx;
-                        bd.y = guess.y + dy;
-                    }
+            // Offsets nearest the guess first: a good match found early lets the others stop
+            // at the first rows (and an exact tie keeps the smaller correction).
+            for (const Disp &o : order) {
+                const int dx = o.x, dy = o.y;
+                // Slight bias towards small corrections keeps flat areas stable.
+                const float bias = 1.0f + 0.002f * (dx * dx + dy * dy);
+                float dist = tileDistance(ref, alt, x0, y0, ts, guess.x + dx, guess.y + dy, l1, best / bias * 1.000001f);
+                dist *= bias;
+                if (dist < best) {
+                    best = dist;
+                    bd.x = guess.x + dx;
+                    bd.y = guess.y + dy;
                 }
+            }
             g.at(tx, ty) = bd;
         }
     });

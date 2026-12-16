@@ -77,78 +77,121 @@ bool alignAndMerge(const std::vector<Frame> &frames, const RawMeta &metaIn, cons
     const float c = params.wienerC;
     std::vector<double> rowRejected(ny, 0.0);
 
+    // Two real CFA planes of the same row parity share one complex FFT (plane a in the real part, plane b in
+    // the imaginary part) and are separated by conjugate symmetry; their merged spectra stay Hermitian, so one
+    // inverse FFT returns both. Half the FFTs of transforming each plane on its own, same result.
+    int mirK[256];
+    for (int v = 0; v < 16; ++v)
+        for (int u = 0; u < 16; ++u) mirK[v * 16 + u] = ((16 - v) & 15) * 16 + ((16 - u) & 15);
+    auto split = [&](const Cx *z, Cx *A, Cx *B) {
+        for (int k = 0; k < 256; ++k) {
+            const Cx &p = z[k], &q = z[mirK[k]];
+            A[k] = {0.5f * (p.r + q.r), 0.5f * (p.i - q.i)};
+            B[k] = {0.5f * (p.i + q.i), -0.5f * (p.r - q.r)};
+        }
+    };
     auto mergeRow = [&](int ty) {
-        Cx ref[256], alt[256], acc[256];
-        float tileR[256];
+        Cx zbuf[256], ref[2][256], alt[2][256], acc[2][256];
         for (int tx = 0; tx < nx; ++tx) {
             const int X0 = tx * 8 - 8, Y0 = ty * 8 - 8;
-            for (int p = 0; p < 4; ++p) {
-                const int px = p & 1, py = p >> 1;
+            for (int py = 0; py < 2; ++py) {
                 // Mirror (not clamp) outside the image: replicated edge rows/columns would put
                 // strong streak energy into the tile spectrum and leak into the merge.
-                auto sample = [&](const Frame &f, int X, int Y) {
+                auto sample = [&](const Frame &f, int X, int Y, int px) {
                     X = X < 0 ? std::min(-X, w2 - 1) : (X >= w2 ? std::max(2 * w2 - 2 - X, 0) : X);
                     Y = Y < 0 ? std::min(-Y, h2 - 1) : (Y >= h2 ? std::max(2 * h2 - 2 - Y, 0) : Y);
+                    const int p = py * 2 + px;
                     uint16_t v = f.data[(size_t)(2 * Y + py) * f.rowStride + 2 * X + px];
                     return (v - norm.black[p]) * norm.inv[p];
                 };
                 const Frame &rf = frames[refIndex];
-                float mean = 0;
-                for (int j = 0; j < 16; ++j)
-                    for (int i = 0; i < 16; ++i) {
-                        float v = sample(rf, X0 + i, Y0 + j);
-                        tileR[j * 16 + i] = v;
-                        mean += v;
+                // Tile at (x0, y0) of both planes into zbuf: direct reads inside the image, mirrored at the borders.
+                const int pa = py * 2, pb = py * 2 + 1;
+                auto load = [&](const Frame &f, int x0, int y0) {
+                    if (x0 >= 0 && y0 >= 0 && x0 + 16 <= w2 && y0 + 16 <= h2) {
+                        const float ba = norm.black[pa], ia = norm.inv[pa], bb = norm.black[pb], ib = norm.inv[pb];
+                        for (int j = 0; j < 16; ++j) {
+                            const uint16_t *r = f.data + (size_t)(2 * (y0 + j) + py) * f.rowStride + 2 * x0;
+                            Cx *zr = zbuf + j * 16;
+                            for (int i = 0; i < 16; ++i) zr[i] = {(r[2 * i] - ba) * ia, (r[2 * i + 1] - bb) * ib};
+                        }
+                    } else {
+                        for (int j = 0; j < 16; ++j)
+                            for (int i = 0; i < 16; ++i) zbuf[j * 16 + i] = {sample(f, x0 + i, y0 + j, 0), sample(f, x0 + i, y0 + j, 1)};
                     }
-                mean = std::max(mean / 256.0f, 0.0f);
-                const float sigma2 = meta.noiseS * mean + meta.noiseO;
-                // E|D|^2 for two independent noisy tiles under the unnormalised DFT.
-                const float noiseD = 2.0f * 256.0f * sigma2;
-                for (int k = 0; k < 256; ++k) ref[k] = {tileR[k], 0};
-                fft.run2d(ref, false);
-                std::memcpy(acc, ref, sizeof acc);
+                };
+                load(rf, X0, Y0);
+                float mean[2] = {0, 0};
+                for (int k = 0; k < 256; ++k) {
+                    mean[0] += zbuf[k].r;
+                    mean[1] += zbuf[k].i;
+                }
+                fft.run2d(zbuf, false);
+                split(zbuf, ref[0], ref[1]);
+                float sigma2[2], noiseD[2];
+                for (int h = 0; h < 2; ++h) {
+                    float m = std::max(mean[h] / 256.0f, 0.0f);
+                    sigma2[h] = meta.noiseS * m + meta.noiseO;
+                    // E|D|^2 for two independent noisy tiles under the unnormalised DFT.
+                    noiseD[h] = 2.0f * 256.0f * sigma2[h];
+                    std::memcpy(acc[h], ref[h], sizeof acc[h]);
+                }
                 float rejected = 0;
                 for (int z = 0; z < n; ++z) {
                     if (z == refIndex) continue;
                     const Disp &dd = grids[z].at(tx, ty);
-                    for (int j = 0; j < 16; ++j)
-                        for (int i = 0; i < 16; ++i) alt[j * 16 + i] = {sample(frames[z], X0 + i + dd.x, Y0 + j + dd.y), 0};
-                    fft.run2d(alt, false);
-                    for (int k = 0; k < 256; ++k) {
-                        float dr = ref[k].r - alt[k].r, di = ref[k].i - alt[k].i;
-                        float d2 = dr * dr + di * di;
-                        float a = d2 / (d2 + c * noiseD);
-                        rejected += a;
-                        acc[k].r += alt[k].r + a * dr;
-                        acc[k].i += alt[k].i + a * di;
+                    load(frames[z], X0 + dd.x, Y0 + dd.y);
+                    fft.run2d(zbuf, false);
+                    split(zbuf, alt[0], alt[1]);
+                    for (int h = 0; h < 2; ++h) {
+                        const float cn = c * noiseD[h];
+                        const Cx *R = ref[h], *A = alt[h];
+                        Cx *S = acc[h];
+                        float rej = 0;
+                        for (int k = 0; k < 256; ++k) {
+                            float dr = R[k].r - A[k].r, di = R[k].i - A[k].i;
+                            float d2 = dr * dr + di * di;
+                            float a = d2 / (d2 + cn);
+                            rej += a;
+                            S[k].r += A[k].r + a * dr;
+                            S[k].i += A[k].i + a * di;
+                        }
+                        if (h == 0) rejected += rej;
                     }
                 }
-                if (p == 0 && n > 1) rowRejected[ty] += rejected / (256.0f * (n - 1));
+                if (py == 0 && n > 1) rowRejected[ty] += rejected / (256.0f * (n - 1));
                 const float invN = 1.0f / n;
-                // Spatial Wiener shrinkage on what remains of the noise (variance ~ sigma2 / n),
-                // stronger at high frequencies, DC untouched.
-                const float spatial = params.spatialDenoise * 256.0f * sigma2 * invN;
-                for (int k = 0; k < 256; ++k) {
-                    float r = acc[k].r * invN, i = acc[k].i * invN;
-                    if (k != 0 && spatial > 0) {
-                        float m2 = r * r + i * i;
-                        float nk = spatial * freqWeight[k];
-                        float s = m2 / (m2 + nk);
-                        r *= s;
-                        i *= s;
+                for (int h = 0; h < 2; ++h) {
+                    // Spatial Wiener shrinkage on what remains of the noise (variance ~ sigma2 / n),
+                    // stronger at high frequencies, DC untouched.
+                    const float spatial = params.spatialDenoise * 256.0f * sigma2[h] * invN;
+                    Cx *S = acc[h];
+                    for (int k = 0; k < 256; ++k) {
+                        float r = S[k].r * invN, i = S[k].i * invN;
+                        if (k != 0 && spatial > 0) {
+                            float m2 = r * r + i * i;
+                            float nk = spatial * freqWeight[k];
+                            float s = m2 / (m2 + nk);
+                            r *= s;
+                            i *= s;
+                        }
+                        S[k] = {r, i};
                     }
-                    acc[k] = {r, i};
                 }
-                fft.run2d(acc, true);
-                ImgF &out = planes[p];
+                // Both spectra are Hermitian: ifft(Sa + i Sb) = sa + i sb.
+                for (int k = 0; k < 256; ++k) zbuf[k] = {acc[0][k].r - acc[1][k].i, acc[0][k].i + acc[1][k].r};
+                fft.run2d(zbuf, true);
+                ImgF &outA = planes[py * 2], &outB = planes[py * 2 + 1];
                 for (int j = 0; j < 16; ++j) {
                     int Y = Y0 + j;
                     if (Y < 0 || Y >= h2) continue;
-                    float *o = out.row(Y);
+                    float *oa = outA.row(Y), *ob = outB.row(Y);
                     for (int i = 0; i < 16; ++i) {
                         int X = X0 + i;
                         if (X < 0 || X >= w2) continue;
-                        o[X] += acc[j * 16 + i].r * win[i] * win[j];
+                        const float wgt = win[i] * win[j];
+                        oa[X] += zbuf[j * 16 + i].r * wgt;
+                        ob[X] += zbuf[j * 16 + i].i * wgt;
                     }
                 }
             }

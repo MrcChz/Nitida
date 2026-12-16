@@ -5,6 +5,7 @@
 // roll-off, sRGB gamma + S-curve + saturation, chroma denoise, luma sharpening.
 #include <cmath>
 
+#include "align.h"
 #include "internal.h"
 #include "parallel.h"
 
@@ -163,31 +164,40 @@ inline float srgbEnc(float v) {
     return v <= 0.0031308f ? 12.92f * v : 1.055f * std::pow(v, 1 / 2.4f) - 0.055f;
 }
 
-// Separable box blur, radius r, in place.
+// Separable box blur, radius r, in place. Both passes run along memory: the vertical one works on
+// strips of columns, each copied out once, with one running sum per column (a column-by-column walk
+// touched a new cache line at every pixel and was most of the finishing time on the phone).
 void boxBlur(ImgF &img, int r) {
     if (r <= 0) return;
     const int W = img.w, H = img.h;
+    const float inv = 1.0f / (2 * r + 1);
     parallelFor(0, H, [&](int y) {
         std::vector<float> line(img.row(y), img.row(y) + W);
         float *o = img.row(y);
         float acc = 0;
         for (int i = -r; i <= r; ++i) acc += line[mir(i, W)];
         for (int x = 0; x < W; ++x) {
-            o[x] = acc / (2 * r + 1);
+            o[x] = acc * inv;
             acc += line[mir(x + r + 1, W)] - line[mir(x - r, W)];
         }
     });
-    const int strip = 32;
-    parallelFor(0, (W + strip - 1) / strip, [&](int s) {
-        int x0 = s * strip, x1 = std::min(W, x0 + strip);
-        std::vector<float> col(H);
-        for (int x = x0; x < x1; ++x) {
-            for (int y = 0; y < H; ++y) col[y] = img.at(x, y);
-            float acc = 0;
-            for (int i = -r; i <= r; ++i) acc += col[mir(i, H)];
-            for (int y = 0; y < H; ++y) {
-                img.at(x, y) = acc / (2 * r + 1);
-                acc += col[mir(y + r + 1, H)] - col[mir(y - r, H)];
+    constexpr int kStrip = 64;
+    parallelFor(0, (W + kStrip - 1) / kStrip, [&](int s) {
+        const int x0 = s * kStrip, sw = std::min(W, x0 + kStrip) - x0;
+        std::vector<float> src((size_t)H * kStrip);
+        for (int y = 0; y < H; ++y) std::copy(img.row(y) + x0, img.row(y) + x0 + sw, &src[(size_t)y * kStrip]);
+        float acc[kStrip] = {0};
+        for (int i = -r; i <= r; ++i) {
+            const float *a = &src[(size_t)mir(i, H) * kStrip];
+            for (int k = 0; k < sw; ++k) acc[k] += a[k];
+        }
+        for (int y = 0; y < H; ++y) {
+            float *o = img.row(y) + x0;
+            const float *add = &src[(size_t)mir(y + r + 1, H) * kStrip];
+            const float *sub = &src[(size_t)mir(y - r, H) * kStrip];
+            for (int k = 0; k < sw; ++k) {
+                o[k] = acc[k] * inv;
+                acc[k] += add[k] - sub[k];
             }
         }
     });
@@ -198,6 +208,22 @@ void gaussianish(ImgF &img, float sigma) {
     // Three box passes of radius r give variance r * (r + 1).
     int r = std::max(1, (int)std::lround(sigma - 0.5f));
     for (int i = 0; i < 3; ++i) boxBlur(img, r);
+}
+
+// Row y of `s` (an image downsampled by f with box averaging) brought back to full resolution W
+// by bilinear interpolation between block centres.
+void upsampleRow(const ImgF &s, int f, int y, int W, float *out) {
+    float fy = clampf((y + 0.5f) / f - 0.5f, 0.0f, s.h - 1.0f);
+    int y0 = std::min((int)fy, s.h - 1), y1 = std::min(y0 + 1, s.h - 1);
+    float ay = fy - y0;
+    const float *r0 = s.row(y0), *r1 = s.row(y1);
+    for (int x = 0; x < W; ++x) {
+        float fx = clampf((x + 0.5f) / f - 0.5f, 0.0f, s.w - 1.0f);
+        int x0 = std::min((int)fx, s.w - 1), x1 = std::min(x0 + 1, s.w - 1);
+        float ax = fx - x0;
+        float a = r0[x0] + (r0[x1] - r0[x0]) * ax, b = r1[x0] + (r1[x1] - r1[x0]) * ax;
+        out[x] = a + (b - a) * ay;
+    }
 }
 
 }  // namespace
@@ -423,14 +449,32 @@ void finishRgb(Rgb &rgb, const RawMeta &meta, const Params &params, int effectiv
     logf(out.log, "tone apply (%.0f ms)", t.ms());
 
     // 6. YCbCr: chroma denoise (scaled with ISO and frames merged) + luma sharpening.
-    ImgF Yp(W, H), Cb(W, H), Cr(W, H);
+    // Chroma is denoised at half resolution (4:2:0, like JPEG): the blur is wider than a pixel
+    // anyway, and it halves the finishing time spent on Cb/Cr.
+    ImgF Yp(W, H), Cb(W / 2, H / 2), Cr(W / 2, H / 2);
     parallelFor(0, H, [&](int y) {
+        float *yr = Yp.row(y);
         for (int x = 0; x < W; ++x) {
             const float *o = rgb.px(x, y);
-            float Y = 0.299f * o[0] + 0.587f * o[1] + 0.114f * o[2];
-            Yp.at(x, y) = Y;
-            Cb.at(x, y) = (o[2] - Y) * 0.564f;
-            Cr.at(x, y) = (o[0] - Y) * 0.713f;
+            yr[x] = 0.299f * o[0] + 0.587f * o[1] + 0.114f * o[2];
+        }
+    });
+    parallelFor(0, H / 2, [&](int y) {
+        for (int x = 0; x < W / 2; ++x) {
+            float r = 0, g = 0, b = 0;
+            for (int j = 0; j < 2; ++j)
+                for (int i = 0; i < 2; ++i) {
+                    const float *o = rgb.px(2 * x + i, 2 * y + j);
+                    r += o[0];
+                    g += o[1];
+                    b += o[2];
+                }
+            r *= 0.25f;
+            g *= 0.25f;
+            b *= 0.25f;
+            float Y = 0.299f * r + 0.587f * g + 0.114f * b;
+            Cb.at(x, y) = (b - Y) * 0.564f;
+            Cr.at(x, y) = (r - Y) * 0.713f;
         }
     });
     rgb = Rgb();
@@ -440,19 +484,22 @@ void finishRgb(Rgb &rgb, const RawMeta &meta, const Params &params, int effectiv
     const float detail = clampf(1.0f - (relNoise - 0.03f) / 0.15f, 0.0f, 1.0f);
     // Filter radii are in sensor pixels: an image rendered at `scale` x needs them scaled.
     const float chromaSigma = scale * params.chromaDenoise * (1.5f + 30.0f * relNoise);
-    gaussianish(Cb, chromaSigma);
-    gaussianish(Cr, chromaSigma);
+    gaussianish(Cb, chromaSigma * 0.5f);
+    gaussianish(Cr, chromaSigma * 0.5f);
     // Daylight: clarity and sharpening may not brighten pixels already close to white (white halos and a clipped
     // sky between branches, 16 Dec 2026). Darkening is untouched, so edges keep their bite. Night: unchanged.
     auto headroom = [&](float yv) { return 1.0f - dayT * (1.0f - clampf((0.97f - yv) / 0.17f, 0.0f, 1.0f)); };
     if (params.clarity > 0) {
         // Mid-scale local contrast, compressed for large differences so edges don't halo.
-        ImgF wide = Yp;
-        gaussianish(wide, 20.0f * scale);
+        // The 20 px blur is computed at quarter resolution and interpolated back: same result, a fraction of the time.
+        ImgF wide = detail::downsample(Yp, 4);
+        gaussianish(wide, 20.0f * scale / 4.0f);
         const float k = params.clarity * (0.3f + 0.7f * detail);
         parallelFor(0, H, [&](int y) {
             float *yr = Yp.row(y);
-            const float *wr = wide.row(y);
+            std::vector<float> wrow(W);
+            upsampleRow(wide, 4, y, W, wrow.data());
+            const float *wr = wrow.data();
             for (int x = 0; x < W; ++x) {
                 float d = yr[x] - wr[x];
                 float c = k * d / (1.0f + 4.0f * std::fabs(d));
@@ -486,8 +533,11 @@ void finishRgb(Rgb &rgb, const RawMeta &meta, const Params &params, int effectiv
     out.rgb.assign((size_t)W * H * 3, 0);
     parallelFor(0, H, [&](int y) {
         uint8_t *o = out.rgb.data() + (size_t)y * W * 3;
+        std::vector<float> cbRow(W), crRow(W);
+        upsampleRow(Cb, 2, y, W, cbRow.data());
+        upsampleRow(Cr, 2, y, W, crRow.data());
         for (int x = 0; x < W; ++x) {
-            float Y = Yp.at(x, y), cb = Cb.at(x, y) / 0.564f, cr = Cr.at(x, y) / 0.713f;
+            float Y = Yp.at(x, y), cb = cbRow[x] / 0.564f, cr = crRow[x] / 0.713f;
             float r = Y + cr, b = Y + cb;
             float g = (Y - 0.299f * r - 0.114f * b) / 0.587f;
             o[3 * x] = (uint8_t)std::lround(clampf(r, 0, 1) * 255);

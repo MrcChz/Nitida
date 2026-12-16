@@ -155,6 +155,27 @@ Zoom: ~10 s sul telefono nella prima versione (splat 7 s), poi splat ottimizzato
 limiti di flusso per frame, lens shading precalcolato: sul PC da 840 a 360 ms). In poca luce ~8,6 s (fusione 1x +
 ricampionamento). Da rimisurare sul telefono di giorno.
 
+## Velocità (16 dic 2026)
+
+Misurata sul telefono con lo stesso programma del PC compilato per arm64 (`make -C tools/desktop nitida-android`,
+poi `adb push` in `/data/local/tmp` e lancio da `adb shell` sulle raffiche di `tools/taratura/`), confrontando
+l'immagine prima/dopo a ogni passo. Elaborazione di una raffica da 8: **5,3 s → 2,8 s**; nell'app, con lo
+schermo acceso, ~7 s → **~4 s** (scatti delle 14:51). Se l'app va in secondo piano Android la sposta sui core
+lenti e la stessa raffica dura 15-17 s.
+- Fusione 1,8 → 0,8 s: due piani CFA della stessa riga in una sola FFT complessa (separati per simmetria
+  coniugata, una sola FFT inversa per entrambi), FFT 16 punti radix-4 a coefficienti fissi (1,9 → 1,2 µs per
+  16×16), lettura diretta delle tile interne (lo specchio solo ai bordi). Uscita identica bit per bit.
+- Allineamento 1,1 → 0,7 s: spostamenti provati dal più vicino alla stima, distanza interrotta appena supera
+  la migliore. Uscita identica.
+- Sviluppo 1,95 → 1,0 s: passata verticale delle sfocature a strisce di colonne (prima colonna per colonna:
+  un accesso fuori cache a ogni pixel), crominanza denoisata a metà risoluzione (4:2:0), sfocatura da 20 px
+  della clarity a un quarto di risoluzione. Differenza dall'uscita precedente: PSNR 51-55 dB, nessuna
+  differenza visibile nei ritagli dove è massima.
+
+Durante l'elaborazione il pulsante di scatto è grigio con un arco bianco che gira
+(`take_photo_shutter_busy.xml`, stato `activated`, `MainActivity.updateNitidaBusy()`): un secondo tocco
+viene ignorato (una raffica alla volta, i RAW restano aperti finché non è fusa) e adesso si vede perché.
+
 ## Build e prova
 
 ```sh
@@ -171,6 +192,8 @@ tools/desktop/nitida-desktop [--contrast 0.45 --sat 1.25 --sharpen 1.3 --clarity
 make -C tools/desktop nitida-synth && tools/desktop/nitida-synth verita.ppm 8 1
 # Distorsione contro l'app del produttore (stessa scena, stesso orientamento)
 make -C tools/desktop nitida-distfit && tools/desktop/nitida-distfit nitida.ppm oem.ppm [k1 k2]
+# Tempi sul telefono: lo stesso programma per arm64
+make -C tools/desktop nitida-android && adb push tools/desktop/nitida-android /data/local/tmp/
 ```
 
 DNG di debug: interruttore in **Impostazioni → Impostazioni Foto → «Nitida: conserva la raffica RAW (debug)»**
@@ -180,10 +203,12 @@ DNG di debug: interruttore in **Impostazioni → Impostazioni Foto → «Nitida:
 ## Limiti noti / da fare
 
 - **Distorsione dell'obiettivo** non corretta, di proposito: `LENS_DISTORTION` del 2a è un segnaposto e la
-  stima contro l'app Nothing (`nitida-distfit`, 15 dic) non è stabile. Sul soggiorno un leggero barilotto
-  (k1 ≈ 0,013: angoli 1,2% più dentro, bordo dritto curvo di ~20 px su 4080) ma il guadagno di correlazione è
-  minimo (0,953 → 0,959); su una seconda coppia notturna gli stessi coefficienti peggiorano. È sotto l'1%:
-  rimisurare di giorno su una scena con linee dritte vicino ai bordi (facciata, piastrelle) prima di correggere.
+  stima contro l'app Nothing (`nitida-distfit`) non è stabile. 15 dic, soggiorno: k1 ≈ 0,013 (angoli 1,2% più
+  dentro), guadagno di correlazione minimo, peggiora su un'altra coppia. 16 dic, coppie di giorno: finestra in
+  controluce (scena ferma, correlazione 0,947) k1 ≈ 0,003-0,0045, cioè 0,3% agli angoli; balcone A k1 0,07 ma
+  falsato da rami mossi e inquadratura ruotata di 4°; balcone C inutilizzabile (inquadrature diverse). La
+  distorsione della principale è al più dell'ordine dell'1%: correggerla solo con una facciata dritta, ferma,
+  scattata con le due app dallo stesso punto.
 - Solo fotocamera principale: grandangolo (id 2) e camera logica 0,6-10x (id 4) sono `SYSTEM_CAMERA`.
   Senza root non c'è modo (provati `pm grant`, `setprop vendor.camera.aux.packagelist`): **deciso niente root**.
   Ripiego: il pulsante multi-camera di Open Camera, quando non ci sono altre camere posteriori visibili e
@@ -195,4 +220,3 @@ DNG di debug: interruttore in **Impostazioni → Impostazioni Foto → «Nitida:
 - Taratura fatta solo su scene interne serali e buio quasi totale; **manca la luce del giorno**.
 - Nessuna interfaccia per i parametri di sviluppo (`preference_nitida_ev` esiste ma non ha una voce: la
   compensazione dell'esposizione di Open Camera agisce già sulla raffica tramite l'AE dell'anteprima).
-- Velocità: FFT scalare; margine con NEON esplicito o tile a passo più largo.
