@@ -93,7 +93,7 @@ balcone C 1,9% → 0,03% (mediana 121 contro 122 di Nothing); finestra e volto i
 Nota per il tool: le raffiche con la protezione luci vanno rielaborate con `--ev -1` (lo dice il guadagno nel log).
 Verificato che con i valori «giorno» uguali a quelli notturni l'uscita è identica allo scatto originale: sotto
 luminanza 0,1 non cambia nulla. Il log dell'elaborazione ha la riga `scene lum=… day=… target=…`.
-Dati e script: `tools/taratura/<data>-<scena>/` (raffica DNG, JPEG Nitida e Nothing), `tools/taratura/stats.py`;
+Dati e script: `tools/taratura/<data>-<scena>/` (raffica DNG, JPEG Nitida e Nothing), `tools/taratura/stats.py`; tutte le raffiche di debug scattate dal 15 al 16 dic sono in `tools/taratura/archivio-telefono/<data_ora>/` (DNG + log, non versionate);
 opzioni `--daykey --daymid --dayhl --dayshadows --daycontrast` di `nitida-desktop`.
 **Pelle** (stesso giorno, volto a luce mista della stanza): con la saturazione globale 1,25 la pelle usciva
 arancio-rossa (guancia RGB 181/109/73 contro 173/110/82 di Nothing). Ora le tinte della pelle (tonalità ~15-45°, R > G > B,
